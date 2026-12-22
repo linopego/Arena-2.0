@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CANVAS, EACH, EMPTY_SHOW, WHOLE, commit, isOnAir, launch, parseShow, stopAll, stopClip, suggestTarget } from "../src/core/show.ts";
+import { CANVAS, EACH, EMPTY_SHOW, WHOLE, commit, isOnAir, joinScreens, launch, parseShow, stopAll, stopClip, suggestTarget, targetScreens } from "../src/core/show.ts";
 
 const screen = (name: string, x: number) => ({ name, x, y: 0, width: 100, height: 100 });
 const map = { name: "Test", width: 200, height: 100, screens: [screen("SX", 0), screen("DX", 100)] };
@@ -67,7 +67,8 @@ test("propone la destinazione dalle dimensioni e dal nome del file", () => {
   assert.equal(video("natale.mp4", 2048, 900), CANVAS);
   assert.equal(video("natale.mp4", 2048, 256), "FASCIA");
   assert.equal(video("natale_DX_896x256.mp4", 896, 256), "DX");
-  assert.equal(video("natale.mp4", 896, 256), EACH); // due ledwall uguali: non si può sapere
+  assert.equal(video("natale.mp4", 896, 256), "CENTRALE|DX"); // i due ledwall con quella forma
+  assert.equal(video("natale_DX_FASCIA.mp4", 1920, 1080), "DX|FASCIA");
   assert.equal(video("CENTRALE_DX_FASCIA.mp4", 2048, 512), WHOLE);
   assert.equal(suggestTarget(wall, { name: "natale.html", kind: "html", width: 0, height: 0 }), WHOLE);
   assert.equal(suggestTarget(wall, { name: "natale fascia.html", kind: "html", width: 0, height: 0 }), "FASCIA");
@@ -104,4 +105,17 @@ test("la prova va in onda senza far ripartire ciò che c'era già", () => {
 test("uno show salvato prima dei due livelli si rilegge", () => {
   const { over, at, quantize, volume, ...old } = launch(EMPTY_SHOW, map, play("a"), WHOLE);
   assert.deepEqual(parseShow(old), { ...old, over: EMPTY_SHOW.over, at: 0, quantize: 0, volume: 1 });
+});
+
+test("una grafica può andare solo su alcuni schermi, gli altri restano come sono", () => {
+  const three = { ...map, screens: [...map.screens, { name: "FASCIA", x: 0, y: 500, width: 10, height: 10 }] };
+  const [a, b] = three.screens.map((s) => s.name);
+  const before = launch(EMPTY_SHOW, three, play("sfondo"), WHOLE);
+  const show = launch(before, three, play("loop"), joinScreens(three, [a, b]));
+  assert.deepEqual(Object.keys(show.screens), [a, b]);
+  assert.equal(show.base?.clipId, "sfondo");
+  assert.equal(joinScreens(three, three.screens.map((s) => s.name)), EACH);
+  assert.deepEqual(targetScreens(three, `${a}|sparito`), [a]);
+  assert.equal(targetScreens(three, "sparito").length, 3);
+  assert.deepEqual(targetScreens(three, WHOLE), []);
 });

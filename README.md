@@ -18,8 +18,7 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 ## Dove va una grafica
 
 - **Unica su tutti i ledwall:** una sola scena stesa sulla parete, 2048×512. In alto, da x 896 a 1152, c'è lo stacco tra CENTRALE e DX: lì non si vede.
-- **Ripetuta su ogni ledwall:** la stessa grafica su ciascuno, per esempio un logo.
-- **CENTRALE** o **DX** (896×256), **FASCIA** (2048×256): solo lì, gli altri restano come sono.
+- **Sui ledwall che scelgo:** accendi quelli che vuoi tra **CENTRALE**, **DX** (896×256) e **FASCIA** (2048×256). La grafica si ripete su ciascuno, gli altri restano come sono.
 - **Monitor intero, come GrandVJ:** il file si stende su tutto il monitor senza correzioni.
 
 Al caricamento l'app propone la destinazione da proporzioni e nome del file (`natale_DX.mp4`).

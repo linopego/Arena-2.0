@@ -3,10 +3,26 @@ import { usedArea, type ScreenMap } from "./map.ts";
 /** Id riservato: manda in onda il pattern di test al posto di un file. */
 export const TEST_PATTERN = "test-pattern";
 
-/** Destinazioni speciali; ogni altro valore è il nome di uno schermo. */
+/** Destinazioni speciali; ogni altro valore elenca uno o più schermi, vedi `joinScreens`. */
 export const WHOLE = "*tutto";
 export const EACH = "*ogni";
 export const CANVAS = "*monitor";
+
+const SEPARATOR = "|";
+
+/** Schermi su cui la grafica viene ripetuta; nessuno se è un'unica scena su tutta l'uscita. */
+export function targetScreens(map: ScreenMap, target: string): string[] {
+  if (target === WHOLE || target === CANVAS) return [];
+  const all = map.screens.map((s) => s.name);
+  const chosen = target.split(SEPARATOR);
+  const found = all.filter((name) => chosen.includes(name));
+  // EACH, oppure schermi che non esistono più nella mappa.
+  return found.length ? found : all;
+}
+
+export function joinScreens(map: ScreenMap, names: string[]): string {
+  return map.screens.every((s) => names.includes(s.name)) ? EACH : names.join(SEPARATOR);
+}
 
 export type Play = {
   key: string;
@@ -58,13 +74,12 @@ export function suggestTarget(
 ): string {
   const words = file.name.toUpperCase().split(/[^A-Z0-9]+/);
   const named = map.screens.filter((s) => words.includes(s.name.toUpperCase()));
-  if (named.length === 1) return named[0].name;
+  if (named.length > 0 && named.length < map.screens.length) return joinScreens(map, named.map((s) => s.name));
   if (file.width > 0 && file.height > 0) {
     if (file.width === map.width && file.height === map.height) return CANVAS;
     if (sameShape(file, usedArea(map))) return WHOLE;
     const matching = map.screens.filter((s) => sameShape(file, s));
-    if (matching.length === 1) return matching[0].name;
-    if (matching.length > 1) return EACH;
+    if (matching.length > 0) return joinScreens(map, matching.map((s) => s.name));
   }
   return file.kind === "image" ? EACH : WHOLE;
 }
@@ -73,11 +88,12 @@ function place(deck: Deck, map: ScreenMap, play: Play, target: string): Deck {
   if (target === WHOLE || target === CANVAS) {
     return { base: { ...play, canvas: target === CANVAS }, screens: {} };
   }
-  if (map.screens.some((s) => s.name === target)) {
-    return { base: deck.base, screens: { ...deck.screens, [target]: play } };
-  }
-  // EACH, oppure uno schermo che non esiste più nella mappa.
-  return { base: null, screens: Object.fromEntries(map.screens.map((s) => [s.name, play])) };
+  const names = targetScreens(map, target);
+  const plays = Object.fromEntries(names.map((name) => [name, play]));
+  // Gli schermi non scelti restano come sono.
+  return names.length === map.screens.length
+    ? { base: null, screens: plays }
+    : { base: deck.base, screens: { ...deck.screens, ...plays } };
 }
 
 export function launch(show: Show, map: ScreenMap, play: Play, target: string, over = false): Show {

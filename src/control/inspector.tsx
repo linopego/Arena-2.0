@@ -1,10 +1,9 @@
 "use client";
 
 import type { ScreenMap } from "@/core/map";
-import { CANVAS, EACH, WHOLE } from "@/core/show";
+import { CANVAS, EACH, WHOLE, joinScreens, targetScreens } from "@/core/show";
 import type { Clip } from "@/lib/clips";
 import { padLabel } from "@/lib/use-midi";
-import { targetLabel } from "./target-icon";
 
 const label = "flex min-w-0 flex-1 basis-32 flex-col gap-1 text-xs text-neutral-400";
 
@@ -25,6 +24,12 @@ export function Inspector(props: {
     );
   }
 
+  const chosen = targetScreens(map, clip.target);
+  const toggleScreen = (name: string) => {
+    const names = map.screens.map((s) => s.name).filter((n) => (n === name ? !chosen.includes(n) : chosen.includes(n)));
+    if (names.length) onChange({ target: joinScreens(map, names) });
+  };
+
   return (
     <section aria-label="Grafica selezionata" className="panel flex min-h-20 flex-wrap items-end gap-3 p-3">
       <label className={label}>
@@ -42,12 +47,35 @@ export function Inspector(props: {
       </label>
       <label className={label}>
         Dove va
-        <select className="field" value={clip.target} onChange={(e) => onChange({ target: e.target.value })}>
-          {[...new Set([WHOLE, EACH, ...map.screens.map((s) => s.name), CANVAS, clip.target])].map((t) => (
-            <option key={t} value={t}>{targetLabel(t)}</option>
-          ))}
+        <select className="field" value={chosen.length ? EACH : clip.target} onChange={(e) => onChange({ target: e.target.value })}>
+          <option value={WHOLE}>Unica su tutti i ledwall</option>
+          <option value={EACH}>Sui ledwall che scelgo</option>
+          <option value={CANVAS}>Monitor intero, come GrandVJ</option>
         </select>
       </label>
+      {chosen.length > 0 && (
+        <div role="group" aria-label="Ledwall scelti" className="flex flex-col gap-1 text-xs text-neutral-400">
+          Ledwall accesi
+          <div className="flex gap-1">
+            {map.screens.map(({ name }) => {
+              const on = chosen.includes(name);
+              return (
+                <button
+                  key={name}
+                  aria-pressed={on}
+                  disabled={on && chosen.length === 1}
+                  onClick={() => toggleScreen(name)}
+                  className={`rounded-md border px-3 py-2 text-sm ${
+                    on ? "border-sky-500 bg-sky-900 text-white" : "border-neutral-700 text-neutral-400 hover:text-white"
+                  }`}
+                >
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <label className={label}>
         Livello
         <select className="field" value={clip.over ? "over" : "main"} onChange={(e) => onChange({ over: e.target.value === "over" })}>
