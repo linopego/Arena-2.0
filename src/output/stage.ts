@@ -1,11 +1,11 @@
 import { COMMON, adjustFor, mediaRect } from "@/core/adjust";
 import { usedArea, type Area, type ScreenMap } from "@/core/map";
 import { TEST_PATTERN, targetScreens, type Deck, type Play, type Show } from "@/core/show";
-import { loopRate } from "@/core/tempo";
 import type { Position } from "@/lib/positions";
-import { applyAudioOutput } from "@/lib/audio-output";
 import { getClip, type Clip } from "@/lib/clips";
-import { adjustState, showState, sinkState, tempoState } from "@/lib/shared-state";
+import { withoutGpu } from "@/lib/gpu";
+import { adjustState, tempoState } from "@/lib/shared-state";
+import { createPlayer, loaded, mirror, sharePlayer, type Sound } from "./video";
 
 const COLORS = ["#ff4d4d", "#3ddc84", "#4da3ff", "#ffc24d", "#c77dff", "#4de1e1"];
 
@@ -49,33 +49,21 @@ type Media = {
   release: () => void;
 };
 
-/** Volume generale e problemi da segnalare: Chrome che aspetta un clic, uscita audio che non risponde. */
-export type Sound = { volume: () => number; blocked: (value: boolean) => void; sinkFailed: (value: boolean) => void };
-
-const FADE_STEP = 40; // ms
-
 const waitUntil = (at: number) => new Promise((r) => setTimeout(r, Math.max(0, at - Date.now())));
-
-const SYNC_EVERY = 100; // ms
-
-const loaded = (el: HTMLElement, name: string) =>
-  new Promise((resolve, reject) => {
-    el.addEventListener(name, resolve, { once: true });
-    el.addEventListener("error", () => reject(new Error("File non riproducibile")), { once: true });
-  });
 
 type Size = { width: number; height: number };
 
 /**
- * `size` è lo spazio da riempire, `screen` il ledwall (vuoto se è più di uno), `page` la misura con cui sono fatte le pagine HTML da stirare.
+ * `size` è lo spazio da riempire, `screen` il ledwall (vuoto se è più di uno), `page` la misura con
+ * cui sono fatte le pagine HTML da stirare, `several` se lo stesso lancio è su più ledwall.
  * `sound` manca nelle anteprime, che sono sempre mute.
  */
-function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: Size, sound?: Sound): Media {
+function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: Size, several: boolean, sound?: Sound): Media {
   const style = "position:absolute;left:0;top:0;border:0;max-width:none;transform-origin:0 0;object-fit:fill";
   const fit = play.canvas ? "fill" : clip.fit;
 
   /** Mette l'elemento al suo posto e segue le regolazioni a mano mentre cambiano. */
-  const follow = (el: HTMLElement) => {
+  const follow = (el: HTMLElement, resized?: (width: number, height: number) => void) => {
     const apply = () => {
       const rect = mediaRect(size, clip, fit, adjustFor(adjustState.get(), clip.id, screen));
       // Una pagina si ridisporrebbe cambiando misura: la si apre a misura fissa e si stira il risultato.
@@ -83,6 +71,7 @@ function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: S
       el.style.width = `${box.width}px`;
       el.style.height = `${box.height}px`;
       el.style.transform = `translate(${rect.x}px, ${rect.y}px) scale(${rect.width / box.width}, ${rect.height / box.height})`;
+      resized?.(box.width, box.height);
     };
     apply();
     return adjustState.subscribe(apply);
@@ -107,8 +96,8 @@ function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: S
     return { el, ready, release: () => subscriptions.forEach((stop) => stop()) };
   }
 
-  const url = URL.createObjectURL(clip.blob);
   if (clip.kind === "image") {
+    const url = URL.createObjectURL(clip.blob);
     const el = document.createElement("img");
     el.style.cssText = style;
     const ready = loaded(el, "load");
@@ -124,100 +113,32 @@ function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: S
     };
   }
 
-  const el = document.createElement("video");
-  el.style.cssText = style;
-  el.muted = el.loop = el.playsInline = true;
-  const synced = () => clip.beats > 0 && Number.isFinite(el.duration);
-  const followTempo = () => {
-    el.playbackRate = loopRate(tempoState.get(), clip.beats, el.duration, el.currentTime, Date.now());
-  };
-  let timer = 0;
-  let level = 0;
-  let fading = 0;
-  const audible = !!sound && clip.sound;
-  const setVolume = () => {
-    if (audible) el.volume = level * sound.volume();
-  };
-  const setSink = () =>
-    applyAudioOutput(el).then(
-      () => sound?.sinkFailed(false),
-      (error) => {
-        // Resta sull'uscita di prima: il video va avanti comunque.
-        if ((error as Error).name !== "AbortError") sound?.sinkFailed(true);
+  // Condividere un video costa un disegno in più per ledwall: senza scheda grafica è peggio che aprirne tre.
+  if (!several || withoutGpu()) {
+    const player = createPlayer(clip, play, sound);
+    player.el.style.cssText = style;
+    const unfollow = follow(player.el);
+    return {
+      ...player,
+      release() {
+        unfollow();
+        player.release();
       },
-    );
-  const subscriptions = [follow(el), ...(audible ? [showState.subscribe(setVolume), sinkState.subscribe(setSink)] : [])];
-  /** Dopo il primo clic sulla finestra Chrome lascia suonare tutto. */
-  const unlock = () => {
-    el.muted = false;
-    el.play().then(() => sound?.blocked(false), () => {});
-  };
-  const stopWaiting = () => {
-    window.removeEventListener("pointerdown", unlock);
-    window.removeEventListener("keydown", unlock);
-  };
-  const playSound = async () => {
-    el.muted = false;
-    try {
-      await el.play();
-      if (el.volume > 0) sound?.blocked(false);
-    } catch (error) {
-      // AbortError: fermato mentre partiva, ci pensa l'evento "pause".
-      if ((error as Error).name !== "NotAllowedError") return;
-      // Meglio il video muto che niente, finché non si clicca.
-      el.muted = true;
-      sound?.blocked(true);
-      window.addEventListener("pointerdown", unlock, { once: true });
-      window.addEventListener("keydown", unlock, { once: true });
-      await el.play();
-    }
-  };
-  // Chrome può fermare il video quando il volume sale da zero, e Windows con i tasti multimediali.
-  const keepPlaying = () => {
-    playSound().catch((error) => console.error("Video fermo", error));
-  };
-  if (audible) el.addEventListener("pause", keepPlaying);
-  const ready = loaded(el, "loadeddata").then(() => (audible ? setSink() : undefined));
-  const start = async () => {
-    // Dopo una ricarica il loop riprende dal punto in cui sarebbe arrivato.
-    const elapsed = (Date.now() - play.startedAt) / 1000;
-    if (elapsed > 3 && Number.isFinite(el.duration)) el.currentTime = elapsed % el.duration;
-    if (synced()) {
-      followTempo();
-      timer = window.setInterval(followTempo, SYNC_EVERY);
-    }
-    setVolume();
-    return audible ? playSound() : el.play();
-  };
-  el.src = url;
+    };
+  }
+
+  const player = sharePlayer(clip, play, sound);
+  const picture = mirror(player.el, !sound);
+  picture.canvas.style.cssText = style;
+  const unfollow = follow(picture.canvas, picture.resize);
   return {
-    el,
-    ready,
-    start,
-    position: () => ({ id: clip.id, time: el.currentTime, duration: el.duration }),
-    level(value, ms) {
-      clearInterval(fading);
-      const from = level;
-      const began = performance.now();
-      const step = () => {
-        const progress = ms > 0 ? Math.min(1, (performance.now() - began) / ms) : 1;
-        level = from + (value - from) * progress;
-        setVolume();
-        if (progress === 1) clearInterval(fading);
-      };
-      fading = window.setInterval(step, FADE_STEP);
-      step();
-    },
+    ...player,
+    el: picture.canvas,
+    ready: player.ready.then(picture.paint),
     release() {
-      clearInterval(timer);
-      clearInterval(fading);
-      subscriptions.forEach((stop) => stop());
-      stopWaiting();
-      el.removeEventListener("pause", keepPlaying);
-      el.pause();
-      el.removeAttribute("src");
-      el.load();
-      URL.revokeObjectURL(url);
+      unfollow();
+      picture.stop();
+      player.release();
     },
   };
 }
@@ -269,7 +190,11 @@ class Region {
   }
 
   private isSpread(clip: Clip, play: Play): boolean {
-    return clip.spread && !!play.target && targetScreens(this.map, play.target).length > 1;
+    return clip.spread && this.isOnSeveral(play);
+  }
+
+  private isOnSeveral(play: Play): boolean {
+    return !!play.target && targetScreens(this.map, play.target).length > 1;
   }
 
   /** Dove mettere il file, rispetto a questa zona. Può sporgere: ogni zona ne mostra la sua parte. */
@@ -297,7 +222,7 @@ class Region {
         if (!clip) throw new Error("File non presente su questo computer");
         const { x, y, width, height } = this.frameOf(clip, play);
         const screen = this.isSpread(clip, play) ? COMMON : this.screen;
-        media = createMedia(clip, play, { width, height }, screen, usedArea(this.map), this.sound);
+        media = createMedia(clip, play, { width, height }, screen, usedArea(this.map), this.isOnSeveral(play), this.sound);
         this.media.set(layer, media);
         const holder = box(x, y, width, height);
         holder.append(media.el);

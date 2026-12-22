@@ -6,6 +6,7 @@ import { isOnAir, placed, plays } from "@/core/show";
 import { addTap, tempoFromTaps } from "@/core/tempo";
 import { clearAll, dropClips, refreshClip, sendCue, toggleCue, toggleLive, toggleTest } from "@/lib/actions";
 import { deleteClip, fillDurations, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
+import { withoutGpu } from "@/lib/gpu";
 import { goFullscreen, openOutput, useOutputOpen } from "@/lib/output-window";
 import { adjustState, banksState, controlPads, cueState, mapState, outputInfo, pinState, placementState, showState, tempoState, type ControlName } from "@/lib/shared-state";
 import { useAudioTempo } from "@/lib/use-audio-tempo";
@@ -54,6 +55,7 @@ export function ControlPanel() {
   const [messages, setMessages] = useState<string[]>([]);
   const [importing, setImporting] = useState(0);
   const [wrongHost, setWrongHost] = useState(false);
+  const [slow, setSlow] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const pickSlot = useRef(0);
   const taps = useRef<Record<"panel" | "phone", number[]>>({ panel: [], phone: [] });
@@ -69,6 +71,7 @@ export function ControlPanel() {
       .then(fillDurations)
       .then((changed) => (changed ? refresh() : undefined))
       .catch(() => {});
+    setSlow(withoutGpu());
     const stable = process.env.STABLE_HOST;
     setWrongHost(!!stable && location.host !== stable);
   }, [refresh]);
@@ -248,6 +251,12 @@ export function ControlPanel() {
         <p className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200">
           Questo è un indirizzo temporaneo: i file caricati qui non li ritrovi nelle prossime versioni. Usa sempre{" "}
           <a className="underline" href={`https://${process.env.STABLE_HOST}`}>{process.env.STABLE_HOST}</a>.
+        </p>
+      )}
+      {slow && (
+        <p role="alert" className="rounded-lg border border-red-700 px-4 py-2 text-sm text-red-200">
+          Chrome non sta usando la scheda grafica, quindi i video scattano. Apri chrome://settings/system, accendi
+          l&apos;accelerazione grafica (o hardware) e premi Riavvia.
         </p>
       )}
       {outputOpen && !outputFull && (

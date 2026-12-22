@@ -2,7 +2,7 @@
 
 import { usedArea, type ScreenMap } from "@/core/map";
 import { sendCue } from "@/lib/actions";
-import { cueState, placementState } from "@/lib/shared-state";
+import { cueState, placementState, previewOffState } from "@/lib/shared-state";
 import { TargetPicker } from "./target-picker";
 
 function Screen({ title, src, ratio, outline }: { title: string; src: string; ratio: string; outline: string }) {
@@ -40,18 +40,26 @@ function CommonPlacement({ map }: { map: ScreenMap }) {
 /** Ciò che è in onda e, quando si prova, ciò che sta per andarci. */
 export function Previews({ map }: { map: ScreenMap }) {
   const cue = cueState.use();
+  const off = previewOffState.use();
   const area = usedArea(map);
   const ratio = `${area.width} / ${area.height}`;
 
   return (
     <div className="panel flex flex-1 flex-col justify-center gap-2 p-3">
       <div className="flex gap-3">
-        <Screen title="In onda" src="/output?fit=1" ratio={ratio} outline="outline-red-900" />
+        {off ? (
+          <p className="flex-1 py-4 text-sm text-neutral-400">Anteprima spenta: sui ledwall va tutto come prima.</p>
+        ) : (
+          <Screen title="In onda" src="/output?fit=1" ratio={ratio} outline="outline-red-900" />
+        )}
         {cue.on && <Screen title="In prova" src="/output?fit=1&cue=1" ratio={ratio} outline="outline-amber-500" />}
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <button className="btn py-2" aria-pressed={cue.on} onClick={() => cueState.set({ on: !cue.on, show: null })}>
           {cue.on ? "Esci dalla prova" : "Prova prima di mandare in onda"}
+        </button>
+        <button className="btn py-2" aria-pressed={off} onClick={() => previewOffState.set(!off)}>
+          {off ? "Accendi anteprima" : "Spegni anteprima"}
         </button>
         {cue.on && (
           <>

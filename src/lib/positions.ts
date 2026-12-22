@@ -1,7 +1,14 @@
 import { useSyncExternalStore } from "react";
 
 /** A che punto è un video in onda, in secondi del file. */
-export type Position = { id: string; time: number; duration: number };
+export type Position = {
+  id: string;
+  time: number;
+  duration: number;
+  /** Fotogrammi al secondo davvero mostrati e percentuale di quelli persi, negli ultimi secondi. */
+  fps: number | null;
+  lost: number;
+};
 type Report = { preview: boolean; positions: Position[] };
 
 const CHANNEL = "regia.positions";

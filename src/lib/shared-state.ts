@@ -112,5 +112,8 @@ export type OutputInfo = { width: number; height: number; full: boolean; soundBl
 const NO_OUTPUT: OutputInfo = { width: 0, height: 0, full: false, soundBlocked: false, sinkFailed: false };
 export const outputInfo = sharedState<OutputInfo>("regia.output", NO_OUTPUT, (raw) => ({ ...NO_OUTPUT, ...(raw as object) }));
 
+/** Anteprima spenta, per lasciare tutta la potenza del PC ai ledwall. */
+export const previewOffState = sharedState("regia.preview-off", false, (raw) => raw === true);
+
 /** Mostra sull'uscita la griglia di misura al posto dello show. */
 export const measureState = sharedState("regia.measure", false, (raw) => raw === true);

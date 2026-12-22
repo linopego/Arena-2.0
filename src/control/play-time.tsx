@@ -7,6 +7,19 @@ export function formatTime(seconds: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
+/** Fluidità reale sui ledwall del video in onda. */
+export function Smoothness({ id }: { id: string }) {
+  const position = usePosition(id);
+  if (!position?.fps) return null;
+  const lost = Math.round(position.lost);
+  return (
+    <p className={`w-full text-xs tabular-nums ${lost > 5 ? "text-amber-200" : "text-neutral-400"}`}>
+      Fluidità: {Math.round(position.fps)} fotogrammi al secondo, {lost}% persi.
+      {lost > 5 && " Il file è pesante per questo PC: spegni l'anteprima o fattelo dare in MP4 H.264, 1920 di larghezza, 30 fotogrammi."}
+    </p>
+  );
+}
+
 /** Durata del video e, se è in onda, punto a cui è arrivato. */
 export function PlayTime({ id, duration }: { id: string; duration: number }) {
   const position = usePosition(id);
