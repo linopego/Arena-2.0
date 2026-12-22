@@ -23,6 +23,8 @@ export type Clip = {
   spread: boolean;
   /** Se il file ha un audio, si sente. */
   sound: boolean;
+  /** Secondi; 0 = non si sa. Manca nei video caricati prima che venisse letta. */
+  duration?: number;
   /** Battiti che il loop deve durare; 0 = velocità originale. */
   beats: number;
   /** Pad MIDI o tasto che lo lancia quando il suo bank è aperto. */
@@ -103,6 +105,7 @@ export function parseClip({ meta, blob }: Entry): Clip {
     over: m.over === true,
     fit: m.fit === "contain" || m.fit === "fill" ? m.fit : "cover",
     spread: m.spread === true,
+    ...(Number.isFinite(m.duration) && { duration: m.duration }),
     sound: m.sound !== false,
     beats: count(m.beats),
     pad: typeof m.pad === "string" ? m.pad : null,
@@ -134,7 +137,44 @@ const event = (target: EventTarget, name: string) =>
     target.addEventListener("error", () => reject(new Error("decode")), { once: true });
   });
 
-type Preview = { thumb: string | null; width: number; height: number };
+type Preview = { thumb: string | null; width: number; height: number; duration?: number };
+
+/** I video registrati dal browser non dichiarano la durata: si scopre saltando alla fine. */
+async function durationOf(video: HTMLVideoElement): Promise<number> {
+  if (video.duration === Infinity) {
+    const known = new Promise<void>((resolve) => {
+      video.addEventListener("durationchange", () => video.duration !== Infinity && resolve());
+      setTimeout(resolve, 3000);
+    });
+    video.currentTime = Number.MAX_SAFE_INTEGER;
+    await known;
+  }
+  return Number.isFinite(video.duration) ? video.duration : 0;
+}
+
+/** Legge la durata dei video caricati prima che venisse salvata. Restituisce true se ha cambiato qualcosa. */
+export async function fillDurations(clips: Clip[]): Promise<boolean> {
+  const missing = clips.filter((c) => c.kind === "video" && c.duration === undefined);
+  for (const { id, blob } of missing) {
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    let duration = 0;
+    try {
+      const loaded = event(video, "loadedmetadata");
+      video.src = url;
+      await loaded;
+      duration = await durationOf(video);
+    } catch {
+      // Illeggibile: resta senza durata.
+    }
+    video.removeAttribute("src");
+    URL.revokeObjectURL(url);
+    const clip = await getClip(id); // riletta: nel frattempo può essere cambiata
+    if (clip) await saveClip({ ...clip, duration });
+  }
+  return missing.length > 0;
+}
 
 async function preview(kind: ClipKind, blob: Blob): Promise<Preview> {
   if (kind === "html") return { thumb: null, width: 0, height: 0 };
@@ -164,7 +204,7 @@ async function preview(kind: ClipKind, blob: Blob): Promise<Preview> {
       await seeked;
     }
     const { videoWidth: width, videoHeight: height } = video;
-    return { thumb: drawThumb(video, width, height), width, height };
+    return { thumb: drawThumb(video, width, height), width, height, duration: await durationOf(video) };
   } finally {
     URL.revokeObjectURL(url);
   }

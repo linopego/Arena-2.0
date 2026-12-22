@@ -11,6 +11,8 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 3. Premi **Pattern di test**: di ogni schermo devono vedersi nome e bordo sui quattro lati. Se non coincidono, apri **Mappa schermi**: **Griglia di misura** scrive sui ledwall le coordinate in pixel, da riportare nella tabella. Le modifiche si vedono subito.
 4. Trascina i file nella griglia e premi una grafica per mandarla in onda. Premila di nuovo per toglierla.
 
+**Durata:** ogni video mostra quanto dura e, mentre è in onda, a che punto è arrivato.
+
 **Bank:** doppio clic sul nome per cambiarlo. Trascina una grafica per spostarla, anche sul nome di un altro bank.
 
 **Matita su una grafica:** nome, ledwall su cui va, livello, adattamento, velocità, pad o tasto.
@@ -24,6 +26,8 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 La posizione scelta con la matita per un loop **resta anche per quelli lanciati dopo**, da mouse, pad, tasti, telefono e cambio automatico. Si legge e si cambia sotto l'anteprima, in **I prossimi loop vanno**. Con **Ognuno dove è impostato** ogni grafica torna alla sua. I loghi tengono sempre la loro posizione.
 
 **Adattamento**, nella matita: **Riempi** taglia i bordi in più, **Stira** deforma il file fino a riempire tutto, **Mostra intero** lascia le parti vuote nere. Con due o più ledwall, **Uno solo, steso su tutti** allunga una sola immagine su quelli scelti invece di ripeterla. Queste due scelte valgono solo per quella grafica. Le pagine HTML da stirare devono essere fatte a 2048×512.
+
+**Regola a mano**, nella matita: larghezza, altezza e spostamento in percentuale, con cursori o numeri, mentre i ledwall seguono. Se la grafica si ripete su più ledwall, ognuno può avere le sue misure. Restano salvate per quella grafica; **Azzera** le toglie.
 
 Al caricamento l'app propone la destinazione da proporzioni e nome del file (`natale_DX.mp4`).
 

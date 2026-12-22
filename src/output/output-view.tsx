@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FULLSCREEN_MESSAGE, OUTPUT_LOCK } from "@/lib/output-window";
+import { reportPositions } from "@/lib/positions";
 import { useAutoBank } from "@/lib/use-auto-bank";
 import { forwardKeys } from "@/lib/use-keyboard";
 import { cueState, mapState, measureState, outputInfo, showState } from "@/lib/shared-state";
@@ -31,7 +32,7 @@ export function OutputView() {
     const apply = () =>
       stage.apply(cue ? { ...(cueState.get().show ?? showState.get()), dimmer: 1, blackout: false } : showState.get());
     apply();
-    const unsubscribe = [showState.subscribe(apply), cue ? cueState.subscribe(apply) : () => {}];
+    const unsubscribe = [showState.subscribe(apply), cue ? cueState.subscribe(apply) : reportPositions(isPreview(), stage.positions)];
     return () => {
       unsubscribe.forEach((stop) => stop());
       stage.destroy();

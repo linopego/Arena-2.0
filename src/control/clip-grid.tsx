@@ -8,6 +8,7 @@ import type { Clip } from "@/lib/clips";
 import { banksState, placementState } from "@/lib/shared-state";
 import { padLabel } from "@/lib/use-midi";
 import { AutoBank } from "./auto-bank";
+import { PlayTime } from "./play-time";
 import { TargetIcon } from "./target-icon";
 
 const DRAG_TYPE = "application/x-regia-clip";
@@ -174,6 +175,7 @@ export function ClipGrid(props: {
                   <TargetIcon map={map} target={placed(placement, clip)} />
                 </span>
               </button>
+              {clip.kind === "video" && <PlayTime id={clip.id} duration={clip.duration ?? 0} />}
               {clip.pad && (
                 <span className="pointer-events-none absolute left-1 top-1 rounded bg-black/80 px-1.5 py-0.5 text-[11px] text-neutral-200">
                   {padLabel(clip.pad)}

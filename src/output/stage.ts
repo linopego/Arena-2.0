@@ -1,9 +1,11 @@
+import { COMMON, adjustFor, mediaRect } from "@/core/adjust";
 import { usedArea, type Area, type ScreenMap } from "@/core/map";
 import { TEST_PATTERN, targetScreens, type Deck, type Play, type Show } from "@/core/show";
 import { loopRate } from "@/core/tempo";
+import type { Position } from "@/lib/positions";
 import { applyAudioOutput } from "@/lib/audio-output";
 import { getClip, type Clip } from "@/lib/clips";
-import { showState, sinkState, tempoState } from "@/lib/shared-state";
+import { adjustState, showState, sinkState, tempoState } from "@/lib/shared-state";
 
 const COLORS = ["#ff4d4d", "#3ddc84", "#4da3ff", "#ffc24d", "#c77dff", "#4de1e1"];
 
@@ -42,6 +44,8 @@ type Media = {
   start?: () => Promise<void>;
   /** Porta l'audio del file a questo livello (0-1) nel tempo della dissolvenza. */
   level?: (value: number, ms: number) => void;
+  /** Solo per i video. */
+  position?: () => Position;
   release: () => void;
 };
 
@@ -63,24 +67,32 @@ const loaded = (el: HTMLElement, name: string) =>
 type Size = { width: number; height: number };
 
 /**
- * `size` è lo spazio da riempire, `page` la misura con cui sono fatte le pagine HTML da stirare.
+ * `size` è lo spazio da riempire, `screen` il ledwall (vuoto se è più di uno), `page` la misura con cui sono fatte le pagine HTML da stirare.
  * `sound` manca nelle anteprime, che sono sempre mute.
  */
-function createMedia(clip: Clip, play: Play, size: Size, page: Size, sound?: Sound): Media {
-  const style = `display:block;border:0;width:100%;height:100%;object-fit:${play.canvas ? "fill" : clip.fit}`;
+function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: Size, sound?: Sound): Media {
+  const style = "position:absolute;left:0;top:0;border:0;max-width:none;transform-origin:0 0;object-fit:fill";
+  const fit = play.canvas ? "fill" : clip.fit;
+
+  /** Mette l'elemento al suo posto e segue le regolazioni a mano mentre cambiano. */
+  const follow = (el: HTMLElement) => {
+    const apply = () => {
+      const rect = mediaRect(size, clip, fit, adjustFor(adjustState.get(), clip.id, screen));
+      // Una pagina si ridisporrebbe cambiando misura: la si apre a misura fissa e si stira il risultato.
+      const box = clip.kind !== "html" ? rect : clip.fit === "fill" && !play.canvas ? page : size;
+      el.style.width = `${box.width}px`;
+      el.style.height = `${box.height}px`;
+      el.style.transform = `translate(${rect.x}px, ${rect.y}px) scale(${rect.width / box.width}, ${rect.height / box.height})`;
+    };
+    apply();
+    return adjustState.subscribe(apply);
+  };
 
   if (clip.kind === "html") {
     const el = document.createElement("iframe");
     el.setAttribute("sandbox", "allow-scripts");
     if (sound && clip.sound) el.allow = "autoplay";
     el.style.cssText = style;
-    if (clip.fit === "fill" && !play.canvas) {
-      // Una pagina non si deforma da sola: la si apre a misura intera e si stira il risultato.
-      el.style.width = `${page.width}px`;
-      el.style.height = `${page.height}px`;
-      el.style.transformOrigin = "0 0";
-      el.style.transform = `scale(${size.width / page.width}, ${size.height / page.height})`;
-    }
     // Senza questo il browser mette un fondo bianco dietro la pagina e copre il loop sotto.
     if (clip.over) el.style.colorScheme = "normal";
     const ready = clip.blob.text().then((html) => {
@@ -91,7 +103,8 @@ function createMedia(clip: Clip, play: Play, size: Size, page: Size, sound?: Sou
     // Le animazioni possono seguire il tempo ascoltando questo messaggio.
     const sendTempo = () => el.contentWindow?.postMessage({ type: "regia:tempo", ...tempoState.get() }, "*");
     el.addEventListener("load", sendTempo);
-    return { el, ready, release: tempoState.subscribe(sendTempo) };
+    const subscriptions = [tempoState.subscribe(sendTempo), follow(el)];
+    return { el, ready, release: () => subscriptions.forEach((stop) => stop()) };
   }
 
   const url = URL.createObjectURL(clip.blob);
@@ -100,7 +113,15 @@ function createMedia(clip: Clip, play: Play, size: Size, page: Size, sound?: Sou
     el.style.cssText = style;
     const ready = loaded(el, "load");
     el.src = url;
-    return { el, ready, release: () => URL.revokeObjectURL(url) };
+    const unfollow = follow(el);
+    return {
+      el,
+      ready,
+      release() {
+        unfollow();
+        URL.revokeObjectURL(url);
+      },
+    };
   }
 
   const el = document.createElement("video");
@@ -125,7 +146,7 @@ function createMedia(clip: Clip, play: Play, size: Size, page: Size, sound?: Sou
         if ((error as Error).name !== "AbortError") sound?.sinkFailed(true);
       },
     );
-  const subscriptions = audible ? [showState.subscribe(setVolume), sinkState.subscribe(setSink)] : [];
+  const subscriptions = [follow(el), ...(audible ? [showState.subscribe(setVolume), sinkState.subscribe(setSink)] : [])];
   /** Dopo il primo clic sulla finestra Chrome lascia suonare tutto. */
   const unlock = () => {
     el.muted = false;
@@ -173,6 +194,7 @@ function createMedia(clip: Clip, play: Play, size: Size, page: Size, sound?: Sou
     el,
     ready,
     start,
+    position: () => ({ id: clip.id, time: el.currentTime, duration: el.duration }),
     level(value, ms) {
       clearInterval(fading);
       const from = level;
@@ -205,6 +227,8 @@ class Region {
   readonly el: HTMLDivElement;
   private map: ScreenMap;
   private area: Area;
+  /** Nome del ledwall, vuoto per la zona che li copre tutti. */
+  private screen: string;
   /** Parte della zona riempita dai contenuti, quando non è tutta. */
   private frame: Area;
   /** Livello dei loghi: senza fondo nero. */
@@ -212,15 +236,17 @@ class Region {
   private wanted: string | null = null;
   /** Contenuto davvero visibile: diverso da `wanted` finché si carica o si aspetta il battito. */
   private shown: string | null = null;
+  private playing: Media | null = null;
   private leaving = 0;
   private media = new Map<Element, Media>();
   private sound?: Sound;
   /** Falso se la stessa grafica suona già in un'altra zona: si sentirebbe l'eco. */
   private loud = true;
 
-  constructor(map: ScreenMap, area: Area, clear: boolean, sound?: Sound, frame: Area = { ...area, x: 0, y: 0 }) {
+  constructor(map: ScreenMap, screen: string, area: Area, clear: boolean, sound?: Sound, frame: Area = { ...area, x: 0, y: 0 }) {
     this.map = map;
     this.area = area;
+    this.screen = screen;
     this.frame = frame;
     this.clear = clear;
     this.sound = sound;
@@ -242,11 +268,15 @@ class Region {
     else this.leave(fadeMs);
   }
 
+  private isSpread(clip: Clip, play: Play): boolean {
+    return clip.spread && !!play.target && targetScreens(this.map, play.target).length > 1;
+  }
+
   /** Dove mettere il file, rispetto a questa zona. Può sporgere: ogni zona ne mostra la sua parte. */
   private frameOf(clip: Clip, play: Play): Area {
     if (play.canvas) return { ...this.area, x: 0, y: 0 };
-    const names = clip.spread && play.target ? targetScreens(this.map, play.target) : [];
-    if (names.length < 2) return this.frame;
+    if (!this.isSpread(clip, play)) return this.frame;
+    const names = targetScreens(this.map, play.target!);
     const whole = usedArea({ ...this.map, screens: this.map.screens.filter((s) => names.includes(s.name)) });
     return { ...whole, x: whole.x - this.area.x, y: whole.y - this.area.y };
   }
@@ -266,7 +296,8 @@ class Region {
         const clip = await getClip(play.clipId);
         if (!clip) throw new Error("File non presente su questo computer");
         const { x, y, width, height } = this.frameOf(clip, play);
-        media = createMedia(clip, play, { width, height }, usedArea(this.map), this.sound);
+        const screen = this.isSpread(clip, play) ? COMMON : this.screen;
+        media = createMedia(clip, play, { width, height }, screen, usedArea(this.map), this.sound);
         this.media.set(layer, media);
         const holder = box(x, y, width, height);
         holder.append(media.el);
@@ -282,6 +313,7 @@ class Region {
     // Nel frattempo è stato lanciato altro.
     if (this.wanted !== play.key) return this.remove(layer);
     this.shown = play.key;
+    this.playing = media;
     // Su un video il primo fotogramma è già pronto: se non parte resta comunque quello.
     media?.start?.().catch((error) => console.error("Video non avviato", error));
 
@@ -296,8 +328,13 @@ class Region {
 
   private leave(fadeMs: number) {
     this.shown = null;
+    this.playing = null;
     this.mute(fadeMs);
     this.fadeOut(fadeMs);
+  }
+
+  position(): Position | null {
+    return this.playing?.position?.() ?? null;
   }
 
   private mute(fadeMs: number, except?: Element) {
@@ -334,11 +371,11 @@ class Layer {
   private screens: Map<string, Region>;
 
   constructor(map: ScreenMap, clear: boolean, sound?: Sound) {
-    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height }, clear, sound, usedArea(map));
+    this.base = new Region(map, COMMON, { x: 0, y: 0, width: map.width, height: map.height }, clear, sound, usedArea(map));
     // Nero pieno fuori dagli schermi, qualunque cosa contenga il file.
     const path = map.screens.map((s) => `M${s.x} ${s.y}h${s.width}v${s.height}h${-s.width}z`).join("");
     this.base.el.style.clipPath = `path("${path}")`;
-    this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s, clear, sound)]));
+    this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s.name, s, clear, sound)]));
     this.els = [this.base, ...this.screens.values()].map((r) => r.el);
   }
 
@@ -350,6 +387,10 @@ class Layer {
       region.show(play, fadeMs, at, !play || !sounding.has(play.key));
       if (play) sounding.add(play.key);
     }
+  }
+
+  positions(): Position[] {
+    return [this.base, ...this.screens.values()].map((r) => r.position()).filter((p) => p !== null);
   }
 
   destroy() {
@@ -405,6 +446,8 @@ export class Stage {
     this.shade.style.transition = show.blackout ? "opacity 200ms" : "opacity 100ms";
     this.shade.style.opacity = String(show.blackout ? 1 : 1 - show.dimmer);
   }
+
+  positions = (): Position[] => [...this.main.positions(), ...this.over.positions()];
 
   destroy() {
     window.removeEventListener("resize", this.resize);

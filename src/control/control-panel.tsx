@@ -5,9 +5,9 @@ import { freeSlot, move, type Place } from "@/core/banks";
 import { isOnAir, placed, plays } from "@/core/show";
 import { addTap, tempoFromTaps } from "@/core/tempo";
 import { clearAll, dropClips, refreshClip, sendCue, toggleCue, toggleLive, toggleTest } from "@/lib/actions";
-import { deleteClip, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
+import { deleteClip, fillDurations, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
 import { goFullscreen, openOutput, useOutputOpen } from "@/lib/output-window";
-import { banksState, controlPads, cueState, mapState, outputInfo, pinState, placementState, showState, tempoState, type ControlName } from "@/lib/shared-state";
+import { adjustState, banksState, controlPads, cueState, mapState, outputInfo, pinState, placementState, showState, tempoState, type ControlName } from "@/lib/shared-state";
 import { useAudioTempo } from "@/lib/use-audio-tempo";
 import { useAutoBank } from "@/lib/use-auto-bank";
 import { useKeyboard } from "@/lib/use-keyboard";
@@ -65,6 +65,10 @@ export function ControlPanel() {
 
   useEffect(() => {
     refresh();
+    listClips()
+      .then(fillDurations)
+      .then((changed) => (changed ? refresh() : undefined))
+      .catch(() => {});
     const stable = process.env.STABLE_HOST;
     setWrongHost(!!stable && location.host !== stable);
   }, [refresh]);
@@ -130,6 +134,8 @@ export function ControlPanel() {
     if (!confirm(`Eliminare "${clip.name}" da questo computer?`)) return;
     dropClips((id) => id === clip.id);
     setSelectedId(null);
+    const { [clip.id]: _, ...others } = adjustState.get();
+    adjustState.set(others);
     await deleteClip(clip.id);
     await refresh();
   };

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import defaultMap from "../../config/mappa.json";
 import { parseMap, type ScreenMap } from "@/core/map";
+import { parseAdjusts, type Adjusts } from "@/core/adjust";
 import { DEFAULT_AUTO, parseAuto } from "@/core/auto";
 import { DEFAULT_BANKS, parseBanks } from "@/core/banks";
 import { DEFAULT_PLACEMENT, EMPTY_SHOW, parseShow, type Placement, type Show } from "@/core/show";
@@ -81,6 +82,9 @@ export const placementState = sharedState<Placement>("regia.placement", DEFAULT_
   const { target, own } = (raw ?? {}) as Partial<Placement>;
   return { target: typeof target === "string" ? target : "", own: own === true };
 });
+
+/** Regolazioni a mano: stanno qui e non nei file, così l'uscita le segue mentre si muove il cursore. */
+export const adjustState = sharedState<Adjusts>("regia.adjust", {}, parseAdjusts);
 
 export const autoState = sharedState("regia.auto", DEFAULT_AUTO, parseAuto);
 /** Uscita audio scelta; id vuoto = quella predefinita di Windows. */
