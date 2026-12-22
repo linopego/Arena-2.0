@@ -9,13 +9,39 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 1. Apri il sito. Usa sempre lo stesso indirizzo: i file caricati restano legati a quello.
 2. Premi **Apri sui ledwall** e consenti a Chrome di gestire le finestre su più schermi. Poi clicca una volta sulla finestra che si apre, per lo schermo intero.
 3. Premi **Pattern di test**: di ogni schermo devono vedersi nome e bordo sui quattro lati. Se non coincidono, correggi i numeri in **Mappa schermi**.
-4. Trascina i file nella pagina e premi su un contenuto per mandarlo in onda. Premilo di nuovo per toglierlo.
+4. Trascina i file nella griglia e premi una grafica per mandarla in onda. Premila di nuovo per toglierla.
 
-Con **Modifica** scegli per ogni contenuto dove va:
+**Bank:** doppio clic sul nome per cambiarlo. Trascina una grafica per spostarla, anche sul nome di un altro bank.
 
-- **Tutta l'uscita**: un solo file disteso su tutti gli schermi, come i vecchi MP4 di GrandVJ
-- **Ogni schermo**: lo stesso file ripetuto su ciascuno schermo
-- **un singolo schermo**: gli altri restano come sono
+**Matita su una grafica:** nome, schermi su cui va, adattamento, velocità e pad.
+
+## Tempo
+
+I BPM si impostano a mano, con **Tap** o con **Ascolta la musica**, che li ricava dall'ingresso audio del PC.
+
+Un video segue il tempo se in **Velocità** scegli quanti battiti deve durare il loop. Le animazioni HTML possono seguirlo ascoltando questo messaggio:
+
+```js
+addEventListener("message", ({ data }) => {
+  if (data.type !== "regia:tempo") return;
+  // data.bpm: battiti al minuto. data.beatAt: istante (Date.now) di un battito.
+});
+```
+
+## Pad (Panda MINI)
+
+Premi **Pad** e collega il controller. Per dare un pad a una grafica: matita, **Assegna pad**, premi il pad. Lo stesso pad può lanciare una grafica diversa in ogni bank. Se il controller non risponde, chiudi GrandVJ: su Windows spesso lo usa un solo programma alla volta.
+
+## Telefono
+
+Funziona con il solo Wi-Fi del locale, senza internet, tramite un piccolo programma sul PC regia.
+
+1. Installa [Node.js](https://nodejs.org) (solo la prima volta).
+2. Dal pannello, **Telefono**, scarica nella stessa cartella `telecomando.mjs` e `telecomando.bat`.
+3. Doppio clic su `telecomando.bat`: mostra il PIN e l'indirizzo. Se Windows lo chiede, consenti le reti private.
+4. Scrivi il PIN nel pannello, poi apri l'indirizzo sul telefono ed entra con lo stesso PIN.
+
+Il PIN sta in `telecomando-pin.txt`, accanto al programma: per cambiarlo modifica il file e riavvia. Il pannello deve restare aperto sul PC. Il collegamento non è cifrato: usa il Wi-Fi dello staff, non quello degli ospiti.
 
 ## File accettati
 

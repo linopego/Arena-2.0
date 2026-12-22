@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { OUTPUT_LOCK } from "@/lib/output-window";
 import { mapState, showState } from "@/lib/shared-state";
 import { Stage } from "./stage";
-
-/** Finché l'uscita è aperta tiene questo lock: il pannello lo usa per sapere se c'è. */
-export const OUTPUT_LOCK = "regia-output";
 
 const isPreview = () => new URLSearchParams(location.search).get("fit") === "1";
 

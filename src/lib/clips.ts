@@ -1,3 +1,4 @@
+import { freeSlot, type Place } from "@/core/banks";
 import { EACH, WHOLE } from "@/core/show";
 
 export type ClipKind = "video" | "image" | "html";
@@ -13,6 +14,12 @@ export type Clip = {
   height: number;
   target: string;
   fit: "cover" | "contain";
+  /** Battiti che il loop deve durare; 0 = velocità originale. */
+  beats: number;
+  /** Pad MIDI che lo lancia quando il suo bank è aperto. */
+  pad: string | null;
+  bank: number;
+  slot: number;
   addedAt: number;
 };
 
@@ -43,8 +50,18 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 export const getClip = (id: string) => run<Clip | undefined>("readonly", (s) => s.get(id));
 export const saveClip = (clip: Clip) => run("readwrite", (s) => s.put(clip));
 export const deleteClip = (id: string) => run("readwrite", (s) => s.delete(id));
-export const listClips = async () =>
-  (await run<Clip[]>("readonly", (s) => s.getAll())).sort((a, b) => a.addedAt - b.addedAt);
+
+export async function listClips(): Promise<Clip[]> {
+  const clips = (await run<Clip[]>("readonly", (s) => s.getAll())).sort((a, b) => a.addedAt - b.addedAt);
+  for (const clip of clips) {
+    // File caricati prima che esistessero i bank.
+    if (clip.slot === undefined) {
+      Object.assign(clip, { beats: 0, pad: null, bank: 0, slot: freeSlot(clips, 0) });
+      await saveClip(clip);
+    }
+  }
+  return clips;
+}
 
 function kindOf(file: File): ClipKind | null {
   if (file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) return "video";
@@ -105,7 +122,7 @@ async function preview(kind: ClipKind, blob: Blob): Promise<Preview> {
 }
 
 /** Controlla che il browser sappia aprire il file, poi lo salva su questo computer. */
-export async function importFile(file: File, canvasWidth: number): Promise<void> {
+export async function importFile(file: File, canvasWidth: number, place: Place): Promise<void> {
   const kind = kindOf(file);
   if (!kind) throw new Error(`${file.name}: formato non supportato. Usa video, immagini o pagine HTML.`);
 
@@ -127,6 +144,9 @@ export async function importFile(file: File, canvasWidth: number): Promise<void>
       // I file larghi come l'uscita sono fatti per coprirla tutta, come in GrandVJ.
       target: info.width === canvasWidth ? WHOLE : EACH,
       fit: kind === "image" ? "contain" : "cover",
+      beats: 0,
+      pad: null,
+      ...place,
       addedAt: Date.now(),
     });
   } catch {

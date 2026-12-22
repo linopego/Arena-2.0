@@ -1,0 +1,85 @@
+"use client";
+
+import type { ScreenMap } from "@/core/map";
+import { EACH, WHOLE } from "@/core/show";
+import type { Clip } from "@/lib/clips";
+import { padLabel, type MidiStatus } from "@/lib/use-midi";
+import { targetLabel } from "./target-icon";
+
+const label = "flex min-w-0 flex-1 basis-32 flex-col gap-1 text-xs text-neutral-400";
+
+export function Inspector(props: {
+  clip: Clip | null;
+  map: ScreenMap;
+  midi: MidiStatus;
+  learning: boolean;
+  onLearn: () => void;
+  onChange: (patch: Partial<Clip>) => void;
+  onDelete: () => void;
+}) {
+  const { clip, map, midi, learning, onLearn, onChange, onDelete } = props;
+  if (!clip) {
+    return (
+      <section aria-label="Grafica selezionata" className="panel flex min-h-20 items-center px-4 text-sm text-neutral-400">
+        Premi una grafica per mandarla in onda, la sua matita per cambiarne nome, posizione e pad.
+      </section>
+    );
+  }
+
+  return (
+    <section aria-label="Grafica selezionata" className="panel flex min-h-20 flex-wrap items-end gap-3 p-3">
+      <label className={label}>
+        Nome
+        <input
+          key={clip.id}
+          className="field"
+          defaultValue={clip.name}
+          onBlur={(e) => {
+            const name = e.target.value.trim();
+            if (name && name !== clip.name) onChange({ name });
+          }}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+      </label>
+      <label className={label}>
+        Dove va
+        <select className="field" value={clip.target} onChange={(e) => onChange({ target: e.target.value })}>
+          {[...new Set([WHOLE, EACH, ...map.screens.map((s) => s.name), clip.target])].map((t) => (
+            <option key={t} value={t}>{targetLabel(t)}</option>
+          ))}
+        </select>
+      </label>
+      {clip.kind !== "html" && (
+        <label className={label}>
+          Adattamento
+          <select className="field" value={clip.fit} onChange={(e) => onChange({ fit: e.target.value as Clip["fit"] })}>
+            <option value="cover">Riempi</option>
+            <option value="contain">Mostra intero</option>
+          </select>
+        </label>
+      )}
+      {clip.kind === "video" && (
+        <label className={label}>
+          Velocità
+          <select className="field" value={clip.beats} onChange={(e) => onChange({ beats: Number(e.target.value) })}>
+            <option value={0}>Originale</option>
+            {[4, 8, 16, 32, 64].map((n) => (
+              <option key={n} value={n}>A tempo, {n} battiti</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="flex items-center gap-2">
+        <button className="btn" onClick={onLearn}>
+          {learning ? "Premi un pad" : clip.pad ? padLabel(clip.pad) : "Assegna pad"}
+        </button>
+        {clip.pad && !learning && midi === "on" && (
+          <button className="px-1 text-sm text-neutral-400 hover:text-white" onClick={() => onChange({ pad: null })}>
+            Togli pad
+          </button>
+        )}
+        <button className="px-2 py-2.5 text-sm text-red-400 hover:text-red-300" onClick={onDelete}>Elimina</button>
+      </div>
+    </section>
+  );
+}

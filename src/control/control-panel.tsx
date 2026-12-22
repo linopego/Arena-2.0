@@ -1,58 +1,55 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { WHOLE, TEST_PATTERN, isOnAir, launch, stopAll, stopClip } from "@/core/show";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { freeSlot, move, type Place } from "@/core/banks";
+import { TEST_PATTERN, WHOLE, isOnAir, launch, stopAll, stopClip } from "@/core/show";
+import { addTap, bpmFromTaps } from "@/core/tempo";
 import { deleteClip, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
-import { mapState, showState } from "@/lib/shared-state";
-import { OUTPUT_LOCK } from "@/output/output-view";
-import { ClipCard } from "./clip-card";
+import { openOutput, useOutputOpen } from "@/lib/output-window";
+import { banksState, controlPads, mapState, pinState, showState, tempoState, type ControlName } from "@/lib/shared-state";
+import { useAudioTempo } from "@/lib/use-audio-tempo";
+import { isNote, useMidi } from "@/lib/use-midi";
+import { usePhoneLink, type PhoneCommand } from "@/lib/use-phone-link";
+import { ClipGrid } from "./clip-grid";
+import { Inspector } from "./inspector";
 import { MapDialog } from "./map-dialog";
+import { Master } from "./master";
+import { PadsDialog } from "./pads-dialog";
+import { PhoneDialog } from "./phone-dialog";
 
-type ScreenDetails = { screens: Screen[]; currentScreen: Screen };
-type PlacedScreen = Screen & { availLeft: number; availTop: number };
+type Learning = { clipId: string } | { control: ControlName } | null;
 
-/** Apre l'uscita sul secondo monitor, se il browser permette di sapere dov'è. */
-async function openOutput(): Promise<string | null> {
-  let place = "width=1280,height=400";
-  const api = (window as { getScreenDetails?: () => Promise<ScreenDetails> }).getScreenDetails;
-  if (api) {
-    try {
-      const { screens, currentScreen } = await api.call(window);
-      const other = screens.find((s) => s !== currentScreen) as PlacedScreen | undefined;
-      if (other) place = `left=${other.availLeft},top=${other.availTop},width=${other.availWidth},height=${other.availHeight}`;
-    } catch {
-      // Permesso negato: la finestra si sposta a mano.
-    }
-  }
-  const win = window.open("/output", "regia-output", `popup,${place}`);
-  return win ? null : "Il browser ha bloccato la finestra dell'uscita. Premi di nuovo o consenti i popup per questo sito.";
+function toggle(clipId: string, target: string) {
+  const show = showState.get();
+  const play = { key: crypto.randomUUID(), clipId, startedAt: Date.now() };
+  showState.set(isOnAir(show, clipId) ? stopClip(show, clipId) : launch(show, mapState.get(), play, target));
 }
 
-function useOutputOpen(): boolean {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const check = async () => {
-      const locks = await navigator.locks?.query();
-      setOpen(locks?.held?.some((l) => l.name === OUTPUT_LOCK) ?? false);
-    };
-    check();
-    const timer = setInterval(check, 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return open;
+function changeBank(step: number) {
+  const banks = banksState.get();
+  const count = banks.names.length;
+  banksState.set({ ...banks, current: (banks.current + step + count) % count });
 }
 
 export function ControlPanel() {
   const show = showState.use();
   const map = mapState.use();
+  const banks = banksState.use();
+  const tempo = tempoState.use();
+  const pin = pinState.use();
   const outputOpen = useOutputOpen();
-  const [clips, setClips] = useState<Clip[] | null>(null);
+  const audio = useAudioTempo();
+
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [learning, setLearning] = useState<Learning>(null);
+  const [dialog, setDialog] = useState<"map" | "pads" | "phone" | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [importing, setImporting] = useState(0);
-  const [editing, setEditing] = useState(false);
-  const [mapOpen, setMapOpen] = useState(false);
   const [wrongHost, setWrongHost] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const pickSlot = useRef(0);
+  const taps = useRef<Record<"panel" | "phone", number[]>>({ panel: [], phone: [] });
 
   const refresh = useCallback(
     () => listClips().then(setClips, () => setMessages(["Impossibile leggere i file salvati in questo browser."])),
@@ -65,192 +62,251 @@ export function ControlPanel() {
     setWrongHost(!!stable && location.host !== stable);
   }, [refresh]);
 
-  const addFiles = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) return;
-      setMessages([]);
-      setImporting(files.length);
-      // Chiede al browser di non cancellare i file per fare spazio.
-      navigator.storage?.persist?.().catch(() => {});
-      const problems: string[] = [];
-      for (const file of files) {
-        await importFile(file, mapState.get().width).catch((e: Error) => problems.push(e.message));
-        setImporting((n) => n - 1);
-        await refresh();
+  const save = async (...changed: Clip[]) => {
+    for (const clip of changed) await saveClip(clip);
+    await refresh();
+  };
+
+  const addFiles = async (files: File[], from: number) => {
+    if (files.length === 0) return;
+    setMessages([]);
+    setImporting(files.length);
+    // Chiede al browser di non cancellare i file per fare spazio.
+    navigator.storage?.persist?.().catch(() => {});
+    const bank = banksState.get().current;
+    const problems: string[] = [];
+    for (const file of files) {
+      try {
+        const slot = freeSlot(await listClips(), bank, from);
+        await importFile(file, mapState.get().width, { bank, slot });
+      } catch (error) {
+        problems.push((error as Error).message);
       }
-      setMessages(problems);
-    },
-    [refresh],
-  );
+      setImporting((n) => n - 1);
+      await refresh();
+    }
+    setMessages(problems);
+  };
 
   useEffect(() => {
-    const over = (e: DragEvent) => e.preventDefault();
-    const drop = (e: DragEvent) => {
-      e.preventDefault();
-      addFiles([...(e.dataTransfer?.files ?? [])]);
-    };
-    window.addEventListener("dragover", over);
-    window.addEventListener("drop", drop);
+    // Un file lasciato fuori dalla griglia non deve sostituire la pagina.
+    const ignore = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", ignore);
+    window.addEventListener("drop", ignore);
     return () => {
-      window.removeEventListener("dragover", over);
-      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragover", ignore);
+      window.removeEventListener("drop", ignore);
     };
-  }, [addFiles]);
+  }, []);
 
-  const toggle = (clipId: string, target: string) => {
-    const now = showState.get();
-    showState.set(
-      isOnAir(now, clipId)
-        ? stopClip(now, clipId)
-        : launch(now, map, { key: crypto.randomUUID(), clipId, startedAt: Date.now() }, target),
-    );
+  /** `at` viene dall'orologio di chi batte; il battito parte da quando arriva qui. */
+  const tap = (source: "panel" | "phone", at: number) => {
+    audio.stop(); // chi batte a mano ha la precedenza sull'ascolto
+    taps.current[source] = addTap(taps.current[source], at);
+    const bpm = bpmFromTaps(taps.current[source]) ?? tempoState.get().bpm;
+    tempoState.set({ bpm, beatAt: Date.now() });
   };
 
   const change = async (clip: Clip, patch: Partial<Clip>) => {
-    await saveClip({ ...clip, ...patch });
-    await refresh();
+    const updated = { ...clip, ...patch };
+    await save(updated);
+    const now = showState.get();
+    const playing = now.base?.clipId === clip.id ? now.base : Object.values(now.screens).find((p) => p.clipId === clip.id);
+    if (playing && ("target" in patch || "fit" in patch || "beats" in patch)) {
+      // Già in onda: la modifica si vede subito, senza ricominciare il loop.
+      showState.set(launch(stopClip(now, clip.id), map, { ...playing, key: crypto.randomUUID() }, updated.target));
+    }
   };
 
   const remove = async (clip: Clip) => {
     if (!confirm(`Eliminare "${clip.name}" da questo computer?`)) return;
     showState.set(stopClip(showState.get(), clip.id));
+    setSelectedId(null);
     await deleteClip(clip.id);
     await refresh();
   };
 
+  const learn = (key: string) => {
+    if (!learning) return;
+    const wantsNote = "clipId" in learning || learning.control !== "dimmer";
+    if (isNote(key) !== wantsNote) return;
+    setLearning(null);
+    // Un pad fa una cosa sola: si libera da chi l'aveva prima.
+    const controls = Object.fromEntries(Object.entries(controlPads.get()).filter(([, pad]) => pad !== key));
+    if ("control" in learning) {
+      controlPads.set({ ...controls, [learning.control]: key });
+      save(...clips.filter((c) => c.pad === key).map((c) => ({ ...c, pad: null })));
+    } else {
+      controlPads.set(controls);
+      const clip = clips.find((c) => c.id === learning.clipId);
+      if (!clip) return;
+      const previous = clips.filter((c) => c.pad === key && c.bank === clip.bank && c.id !== clip.id);
+      save(...previous.map((c) => ({ ...c, pad: null })), { ...clip, pad: key });
+    }
+  };
+
+  const midi = useMidi((key, value) => {
+    if (learning) return learn(key);
+    const now = showState.get();
+    const control = Object.entries(controlPads.get()).find(([, pad]) => pad === key)?.[0] as ControlName | undefined;
+    if (control === "dimmer") showState.set({ ...now, dimmer: value });
+    if (control === "blackout") showState.set({ ...now, blackout: !now.blackout });
+    if (control === "stop") showState.set(stopAll(now));
+    if (control === "tap") tap("panel", performance.now());
+    if (control === "previousBank") changeBank(-1);
+    if (control === "nextBank") changeBank(1);
+    if (control) return;
+    const clip = clips.find((c) => c.pad === key && c.bank === banksState.get().current);
+    if (clip) toggle(clip.id, clip.target);
+  });
+
+  const onPhone = (command: PhoneCommand) => {
+    const now = showState.get();
+    if (command.k === "blackout") showState.set({ ...now, blackout: command.on });
+    if (command.k === "dimmer") showState.set({ ...now, dimmer: command.value });
+    if (command.k === "stop") showState.set(stopAll(now));
+    if (command.k === "tap") tap("phone", command.at);
+    if (command.k === "toggle") {
+      const clip = clips.find((c) => c.id === command.id);
+      if (clip) toggle(clip.id, clip.target);
+    }
+  };
+
+  const library = useMemo(
+    () => ({ banks: banks.names, clips: clips.map(({ id, name, thumb, bank, slot }) => ({ id, name, thumb, bank, slot })) }),
+    [banks.names, clips],
+  );
+  const phone = usePhoneLink(
+    pin,
+    library,
+    {
+      onAir: clips.filter((c) => isOnAir(show, c.id)).map((c) => c.id),
+      blackout: show.blackout,
+      dimmer: show.dimmer,
+      bpm: tempo.bpm,
+    },
+    onPhone,
+  );
+
+  const selected = clips.find((c) => c.id === selectedId) ?? null;
+  const startLearning = (next: Learning) => {
+    if (midi.status !== "on") midi.connect();
+    setLearning(next);
+  };
+  const pick = (slot: number) => {
+    pickSlot.current = slot;
+    picker.current?.click();
+  };
+
   return (
-    <main className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-5">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-2xl font-semibold">Regia Gelsi</h1>
-        <span className={`text-sm ${outputOpen ? "text-green-400" : "text-neutral-400"}`}>
-          {outputOpen ? "Uscita aperta" : "Uscita chiusa"}
-        </span>
-        <button className="btn" onClick={() => setMapOpen(true)}>Mappa schermi</button>
+    <main className="flex h-dvh min-h-[46rem] min-w-[68rem] flex-col gap-3 p-4">
+      <header className="flex items-center gap-2">
+        <h1 className="mr-auto text-xl font-semibold">Regia Gelsi</h1>
+        {importing > 0 && <span role="status" className="mr-2 text-sm text-neutral-400">Caricamento, ne mancano {importing}</span>}
+        <button className="btn py-2 text-sm" onClick={() => setDialog("map")}>Mappa schermi</button>
+        <button className="btn py-2 text-sm" onClick={() => setDialog("pads")}>
+          {midi.status === "on" && midi.devices.length ? `Pad: ${midi.devices[0]}` : "Pad"}
+        </button>
+        <button className="btn py-2 text-sm" onClick={() => setDialog("phone")}>
+          {phone.status === "on" ? `Telefono: ${phone.phones ? "collegato" : "pronto"}` : "Telefono"}
+        </button>
+        <button className="btn py-2 text-sm" onClick={() => pick(0)}>Aggiungi file</button>
         <button
-          className={`btn ${outputOpen ? "" : "btn-primary"}`}
+          className={`btn py-2 text-sm ${outputOpen ? "text-green-400" : "btn-primary"}`}
           onClick={async () => {
             const problem = await openOutput();
             setMessages(problem ? [problem] : []);
           }}
         >
-          Apri sui ledwall
+          {outputOpen ? "Uscita aperta" : "Apri sui ledwall"}
         </button>
       </header>
 
       {wrongHost && (
-        <p className="rounded-lg border border-amber-700 px-4 py-3 text-sm text-amber-200">
+        <p className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200">
           Questo è un indirizzo temporaneo: i file caricati qui non li ritrovi nelle prossime versioni. Usa sempre{" "}
           <a className="underline" href={`https://${process.env.STABLE_HOST}`}>{process.env.STABLE_HOST}</a>.
         </p>
       )}
-
-      <iframe
-        src="/output?fit=1"
-        title="Anteprima dell'uscita"
-        tabIndex={-1}
-        className="pointer-events-none w-full rounded-lg border border-neutral-800 bg-black"
-        style={{ aspectRatio: `${map.width} / ${map.height}` }}
-      />
-
-      <section aria-label="Comandi" className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <button
-          aria-pressed={show.blackout}
-          onClick={() => showState.set({ ...show, blackout: !show.blackout })}
-          className={`rounded-lg px-8 py-4 text-lg font-semibold ${
-            show.blackout ? "bg-red-600 text-white" : "border border-neutral-600 hover:bg-neutral-900"
-          }`}
-        >
-          {show.blackout ? "Blackout attivo" : "Blackout"}
-        </button>
-        <label className="flex min-w-60 flex-1 items-center gap-3">
-          Luminosità
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(show.dimmer * 100)}
-            onChange={(e) => showState.set({ ...show, dimmer: Number(e.target.value) / 100 })}
-            className="h-8 flex-1 accent-red-500"
-          />
-          <span className="w-12 text-right tabular-nums">{Math.round(show.dimmer * 100)}%</span>
-        </label>
-        <label className="flex items-center gap-3">
-          Dissolvenza
-          <select
-            value={show.fadeMs}
-            onChange={(e) => showState.set({ ...show, fadeMs: Number(e.target.value) })}
-            className="rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2.5"
-          >
-            <option value={0}>Stacco</option>
-            <option value={500}>0,5 s</option>
-            <option value={1000}>1 s</option>
-            <option value={2000}>2 s</option>
-            <option value={4000}>4 s</option>
-          </select>
-        </label>
-        <button className="btn" onClick={() => showState.set(stopAll(show))}>Togli tutto</button>
-        <button
-          className={`btn ${isOnAir(show, TEST_PATTERN) ? "border-red-500" : ""}`}
-          aria-pressed={isOnAir(show, TEST_PATTERN)}
-          onClick={() => toggle(TEST_PATTERN, WHOLE)}
-        >
-          Pattern di test
-        </button>
-      </section>
-
       {messages.length > 0 && (
-        <ul role="alert" className="rounded-lg border border-red-800 px-4 py-3 text-sm text-red-300">
-          {messages.map((m) => (
-            <li key={m}>{m}</li>
-          ))}
-        </ul>
+        <div role="alert" className="flex items-start gap-3 rounded-lg border border-red-800 px-4 py-2 text-sm text-red-300">
+          <ul className="mr-auto">
+            {messages.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+          <button className="underline" onClick={() => setMessages([])}>Chiudi</button>
+        </div>
       )}
 
-      <section aria-label="Contenuti">
-        <div className="mb-3 flex items-center gap-3">
-          <h2 className="mr-auto text-lg font-medium">Contenuti</h2>
-          {importing > 0 && <span className="text-sm text-neutral-400">Caricamento, ne mancano {importing}</span>}
-          {!!clips?.length && (
-            <button className="btn" aria-pressed={editing} onClick={() => setEditing(!editing)}>
-              {editing ? "Fine" : "Modifica"}
-            </button>
-          )}
-          <button className="btn btn-primary" onClick={() => picker.current?.click()}>Aggiungi file</button>
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            accept="video/*,image/*,.html,.htm"
-            onChange={(e) => {
-              addFiles([...(e.target.files ?? [])]);
-              e.target.value = "";
-            }}
+      <div className="flex gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="panel flex flex-1 items-center justify-center p-2">
+            <iframe
+              src="/output?fit=1"
+              title="Anteprima dell'uscita"
+              tabIndex={-1}
+              className="pointer-events-none max-h-[34vh] w-full bg-black"
+              style={{ aspectRatio: `${map.width} / ${map.height}` }}
+            />
+          </div>
+          <Inspector
+            clip={selected}
+            map={map}
+            midi={midi.status}
+            learning={!!learning && "clipId" in learning && learning.clipId === selectedId}
+            onLearn={() => selected && startLearning(learning ? null : { clipId: selected.id })}
+            onChange={(patch) => selected && change(selected, patch)}
+            onDelete={() => selected && remove(selected)}
           />
         </div>
+        <Master audio={audio} onTap={() => tap("panel", performance.now())} onTest={() => toggle(TEST_PATTERN, WHOLE)} />
+      </div>
 
-        {clips?.length === 0 && (
-          <p className="rounded-xl border-2 border-dashed border-neutral-700 px-6 py-14 text-center text-neutral-400">
-            Trascina qui loop, immagini o pagine HTML. Poi premi su un contenuto per mandarlo in onda.
-          </p>
-        )}
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] items-start gap-4">
-          {clips?.map((clip) => (
-            <ClipCard
-              key={clip.id}
-              clip={clip}
-              map={map}
-              onAir={isOnAir(show, clip.id)}
-              editing={editing}
-              onToggle={() => toggle(clip.id, clip.target)}
-              onChange={(patch) => change(clip, patch)}
-              onDelete={() => remove(clip)}
-            />
-          ))}
-        </ul>
-      </section>
+      <ClipGrid
+        clips={clips}
+        map={map}
+        show={show}
+        selectedId={selectedId}
+        onToggle={(clip) => toggle(clip.id, clip.target)}
+        onSelect={(id) => {
+          setSelectedId(id === selectedId ? null : id);
+          setLearning(null);
+        }}
+        onMove={(id: string, to: Place) => save(...move(clips, id, to))}
+        onFiles={addFiles}
+        onPick={pick}
+      />
 
-      {mapOpen && <MapDialog onClose={() => setMapOpen(false)} />}
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        accept="video/*,image/*,.html,.htm"
+        onChange={(e) => {
+          addFiles([...(e.target.files ?? [])], pickSlot.current);
+          e.target.value = "";
+        }}
+      />
+
+      {dialog === "map" && <MapDialog onClose={() => setDialog(null)} />}
+      {dialog === "pads" && (
+        <PadsDialog
+          status={midi.status}
+          devices={midi.devices}
+          learning={learning && "control" in learning ? learning.control : null}
+          onConnect={midi.connect}
+          onLearn={(name) => setLearning(name && { control: name })}
+          onClose={() => {
+            setDialog(null);
+            setLearning(null);
+          }}
+        />
+      )}
+      {dialog === "phone" && (
+        <PhoneDialog status={phone.status} phones={phone.phones} addresses={phone.addresses} onClose={() => setDialog(null)} />
+      )}
     </main>
   );
 }

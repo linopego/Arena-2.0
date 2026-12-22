@@ -1,6 +1,8 @@
 import type { Screen, ScreenMap } from "@/core/map";
 import { TEST_PATTERN, type Play, type Show } from "@/core/show";
+import { loopRate } from "@/core/tempo";
 import { getClip, type Clip } from "@/lib/clips";
+import { tempoState } from "@/lib/shared-state";
 
 const COLORS = ["#ff4d4d", "#3ddc84", "#4da3ff", "#ffc24d", "#c77dff", "#4de1e1"];
 
@@ -35,6 +37,8 @@ function testPattern(map: ScreenMap): HTMLElement {
 
 type Media = { el: HTMLElement; ready: Promise<unknown>; release: () => void };
 
+const SYNC_EVERY = 100; // ms
+
 const loaded = (el: HTMLElement, name: string) =>
   new Promise((resolve, reject) => {
     el.addEventListener(name, resolve, { once: true });
@@ -54,7 +58,10 @@ function createMedia(clip: Clip, play: Play, native: boolean): Media {
       el.srcdoc = html;
       return done;
     });
-    return { el, ready, release() {} };
+    // Le animazioni possono seguire il tempo ascoltando questo messaggio.
+    const sendTempo = () => el.contentWindow?.postMessage({ type: "regia:tempo", ...tempoState.get() }, "*");
+    el.addEventListener("load", sendTempo);
+    return { el, ready, release: tempoState.subscribe(sendTempo) };
   }
 
   const url = URL.createObjectURL(clip.blob);
@@ -69,10 +76,19 @@ function createMedia(clip: Clip, play: Play, native: boolean): Media {
   const el = document.createElement("video");
   el.style.cssText = style;
   el.muted = el.loop = el.playsInline = true;
+  const synced = () => clip.beats > 0 && Number.isFinite(el.duration);
+  const followTempo = () => {
+    el.playbackRate = loopRate(tempoState.get(), clip.beats, el.duration, el.currentTime, Date.now());
+  };
+  let timer = 0;
   const ready = loaded(el, "loadeddata").then(() => {
     // Dopo una ricarica il loop riprende dal punto in cui sarebbe arrivato.
     const elapsed = (Date.now() - play.startedAt) / 1000;
     if (elapsed > 3 && Number.isFinite(el.duration)) el.currentTime = elapsed % el.duration;
+    if (synced()) {
+      followTempo();
+      timer = window.setInterval(followTempo, SYNC_EVERY);
+    }
     return el.play();
   });
   el.src = url;
@@ -80,6 +96,7 @@ function createMedia(clip: Clip, play: Play, native: boolean): Media {
     el,
     ready,
     release() {
+      clearInterval(timer);
       el.pause();
       el.removeAttribute("src");
       el.load();

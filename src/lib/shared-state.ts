@@ -1,7 +1,21 @@
 import { useSyncExternalStore } from "react";
 import defaultMap from "../../config/mappa.json";
 import { parseMap, type ScreenMap } from "@/core/map";
+import { DEFAULT_BANKS, parseBanks } from "@/core/banks";
 import { EMPTY_SHOW, parseShow, type Show } from "@/core/show";
+import { DEFAULT_TEMPO, parseTempo } from "@/core/tempo";
+
+/** Comandi del pannello che si possono assegnare a un pad o a un cursore MIDI. */
+export const CONTROL_NAMES = {
+  blackout: "Blackout",
+  tap: "Tap tempo",
+  stop: "Togli tutto",
+  previousBank: "Bank precedente",
+  nextBank: "Bank successivo",
+  dimmer: "Luminosità",
+};
+export type ControlName = keyof typeof CONTROL_NAMES;
+export type ControlPads = Partial<Record<ControlName, string>>;
 
 /**
  * Valore salvato in localStorage e condiviso tra le finestre dello stesso browser:
@@ -49,6 +63,13 @@ function sharedState<T>(key: string, fallback: T, parse: (raw: unknown) => T) {
 }
 
 export const showState = sharedState<Show>("regia.show", EMPTY_SHOW, parseShow);
+export const tempoState = sharedState("regia.tempo", DEFAULT_TEMPO, parseTempo);
+export const banksState = sharedState("regia.banks", DEFAULT_BANKS, parseBanks);
+export const controlPads = sharedState<ControlPads>("regia.pads", {}, (raw) => {
+  const entries = Object.entries(raw ?? {}).filter(([k, v]) => k in CONTROL_NAMES && typeof v === "string");
+  return Object.fromEntries(entries) as ControlPads;
+});
+export const pinState = sharedState("regia.pin", "", (raw) => (typeof raw === "string" ? raw : ""));
 
 export const mapState = sharedState<ScreenMap>("regia.map", defaultMap, (raw) => {
   const result = parseMap(raw);

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import defaultMap from "../../config/mappa.json";
 import { parseMap, type ScreenMap } from "@/core/map";
 import { mapState } from "@/lib/shared-state";
+import { Dialog } from "./dialog";
 
 const FIELDS = [
   ["x", "X"],
@@ -12,14 +13,9 @@ const FIELDS = [
   ["height", "Alt."],
 ] as const;
 
-const input = "w-full rounded border border-neutral-700 bg-neutral-950 px-2 py-1.5 tabular-nums";
-
 export function MapDialog({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<ScreenMap>(() => mapState.get());
   const [errors, setErrors] = useState<string[]>([]);
-
-  useEffect(() => dialog.current?.showModal(), []);
 
   const setScreen = (index: number, patch: Partial<ScreenMap["screens"][number]>) =>
     setDraft({ ...draft, screens: draft.screens.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
@@ -32,21 +28,15 @@ export function MapDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      className="m-auto w-full max-w-2xl rounded-xl border border-neutral-700 bg-neutral-900 p-6 text-neutral-100 backdrop:bg-black/70"
-    >
-      <h2 className="text-xl font-semibold">Mappa degli schermi</h2>
-      <p className="mt-1 text-sm text-neutral-400">In pixel, dall&apos;angolo in alto a sinistra dell&apos;uscita.</p>
-
-      <div className="mt-5 flex gap-4">
+    <Dialog title="Mappa degli schermi" onClose={onClose}>
+      <p className="text-sm text-neutral-400">In pixel, dall&apos;angolo in alto a sinistra dell&apos;uscita.</p>
+      <div className="mt-4 flex gap-4">
         {(["width", "height"] as const).map((field) => (
           <label key={field} className="text-sm text-neutral-400">
             {field === "width" ? "Larghezza uscita" : "Altezza uscita"}
             <input
               type="number"
-              className={`${input} mt-1 text-neutral-100`}
+              className="field mt-1 text-neutral-100"
               value={draft[field] || ""}
               onChange={(e) => setDraft({ ...draft, [field]: Number(e.target.value) })}
             />
@@ -68,14 +58,14 @@ export function MapDialog({ onClose }: { onClose: () => void }) {
           {draft.screens.map((s, i) => (
             <tr key={i}>
               <td className="py-1 pr-2">
-                <input aria-label="Nome" className={input} value={s.name} onChange={(e) => setScreen(i, { name: e.target.value })} />
+                <input aria-label="Nome" className="field" value={s.name} onChange={(e) => setScreen(i, { name: e.target.value })} />
               </td>
               {FIELDS.map(([field, label]) => (
                 <td key={field} className="w-24 py-1 pr-2">
                   <input
                     type="number"
                     aria-label={`${s.name} ${label}`}
-                    className={input}
+                    className="field"
                     value={s[field]}
                     onChange={(e) => setScreen(i, { [field]: Number(e.target.value) })}
                   />
@@ -111,11 +101,9 @@ export function MapDialog({ onClose }: { onClose: () => void }) {
         >
           Aggiungi schermo
         </button>
-        <button className="btn" onClick={() => setDraft(defaultMap)}>Valori iniziali</button>
-        <span className="flex-1" />
-        <button className="btn" onClick={onClose}>Annulla</button>
+        <button className="btn mr-auto" onClick={() => setDraft(defaultMap)}>Valori iniziali</button>
         <button className="btn btn-primary" onClick={save}>Salva</button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }
