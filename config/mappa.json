@@ -1,0 +1,11 @@
+{
+  "name": "Casa dei Gelsi (FASCIA provvisoria)",
+  "width": 2700,
+  "height": 600,
+  "screens": [
+    { "name": "SX1", "x": 19, "y": 72, "width": 768, "height": 256 },
+    { "name": "CENTRALE", "x": 823, "y": 72, "width": 896, "height": 256 },
+    { "name": "DX", "x": 1766, "y": 72, "width": 896, "height": 256 },
+    { "name": "FASCIA", "x": 326, "y": 328, "width": 2048, "height": 256 }
+  ]
+}
