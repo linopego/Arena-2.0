@@ -3,3 +3,39 @@
 :root {
   color-scheme: dark;
 }
+
+@layer components {
+  .btn {
+    @apply rounded-lg border border-neutral-700 px-4 py-2.5 hover:bg-neutral-800;
+  }
+  .btn-primary {
+    @apply border-red-700 bg-red-700 font-medium hover:bg-red-600;
+  }
+}
+
+/* Pattern di test: il bordo occupa i pixel più esterni di ogni schermo. */
+.test-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid currentColor;
+  font-family: Arial, sans-serif;
+  background:
+    repeating-linear-gradient(90deg, #ffffff22 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(#ffffff22 0 1px, #0b0d12 1px 64px);
+
+  b {
+    line-height: 1.2;
+  }
+  span {
+    color: #b8bcc8;
+    white-space: pre;
+  }
+  i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: currentColor;
+  }
+}

@@ -1,58 +1,43 @@
 # Regia Gelsi
 
-Pilota i ledwall de La Casa dei Gelsi con grafiche disegnate dal vivo.
+Sito per mandare loop, immagini e animazioni sui ledwall de La Casa dei Gelsi, al posto di GrandVJ.
 
-**Stato:** tappa 1 di 6. Ci sono la mappa degli schermi e il pattern di test.
+## Uso
 
-## Avvio sul PC regia
+Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **Estendi questi schermi**.
 
-1. Installa [Node.js](https://nodejs.org) 22.18 o successivo.
-2. Nella cartella del progetto, la prima volta e dopo ogni aggiornamento (serve la rete):
+1. Apri il sito. Usa sempre lo stesso indirizzo: i file caricati restano legati a quello.
+2. Premi **Apri sui ledwall** e consenti a Chrome di gestire le finestre su più schermi. Poi clicca una volta sulla finestra che si apre, per lo schermo intero.
+3. Premi **Pattern di test**: di ogni schermo devono vedersi nome e bordo sui quattro lati. Se non coincidono, correggi i numeri in **Mappa schermi**.
+4. Trascina i file nella pagina e premi su un contenuto per mandarlo in onda. Premilo di nuovo per toglierlo.
 
-   ```
-   npm ci
-   npm run build
-   ```
+Con **Modifica** scegli per ogni contenuto dove va:
 
-3. Per avviare l'app, anche senza rete:
+- **Tutta l'uscita**: un solo file disteso su tutti gli schermi, come i vecchi MP4 di GrandVJ
+- **Ogni schermo**: lo stesso file ripetuto su ciascuno schermo
+- **un singolo schermo**: gli altri restano come sono
 
-   ```
-   npm start
-   ```
+## File accettati
 
-4. Apri http://localhost:3000 per controllare la mappa.
+- Video MP4 (H.264) o WebM, riprodotti in loop e senza audio
+- Immagini PNG, JPG, SVG, GIF, WebP
+- Animazioni HTML in un unico file. Se caricano risorse da internet, quelle richiedono la rete.
 
-## Uscita a schermo intero sul secondo monitor
+## Da sapere
 
-1. In Windows, *Impostazioni > Sistema > Schermo*: scegli **Estendi questi schermi**. La risoluzione del monitor verso il processore LED deve contenere tutto il canvas.
-2. Premi `Win + R` e lancia il comando qui sotto. Sostituisci `1920` con la larghezza del monitor principale, se il secondo sta alla sua destra:
-
-   ```
-   chrome --kiosk --user-data-dir=C:\regia-gelsi-chrome --window-position=1920,0 --disable-backgrounding-occluded-windows http://localhost:3000/output
-   ```
-
-3. Controlla che di ogni schermo si vedano nome e bordo su tutti e quattro i lati.
-
-Per chiudere: `Alt + F4`.
-
-## Mappa degli schermi
-
-La mappa è in `config/mappa.json`, in pixel dall'angolo in alto a sinistra. Dopo una modifica basta ricaricare la pagina. Se c'è un errore (schermo fuori dal canvas, sovrapposizioni), la pagina iniziale lo spiega.
-
-La posizione della FASCIA e l'altezza del canvas (600) sono **provvisorie**.
-
-## Pagine
-
-- `/`: riepilogo della mappa
-- `/output`: uscita a grandezza reale, 1 pixel = 1 pixel LED
-- `/output?fit=1`: anteprima ridotta alla finestra
+- I file restano nel browser del PC su cui li carichi: non vanno su internet e non compaiono sugli altri computer. Conserva gli originali. Cancellare i dati del sito in Chrome li elimina.
+- Dopo la prima apertura il sito parte anche senza rete.
+- La mappa iniziale è in `config/mappa.json`; quella cambiata dal pannello resta nel browser. La posizione della FASCIA e l'altezza 600 sono provvisorie.
 
 ## Sviluppo
 
+Node.js 22.18 o successivo.
+
 ```
+npm ci
 npm run dev
 npm test
 npm run typecheck
 ```
 
-A ogni push Vercel pubblica una versione da guardare. Durante le serate si usa quella sul PC regia, che funziona senza rete.
+A ogni push Vercel pubblica una nuova versione.

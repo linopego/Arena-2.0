@@ -1,0 +1,216 @@
+import type { Screen, ScreenMap } from "@/core/map";
+import { TEST_PATTERN, type Play, type Show } from "@/core/show";
+import { getClip, type Clip } from "@/lib/clips";
+
+const COLORS = ["#ff4d4d", "#3ddc84", "#4da3ff", "#ffc24d", "#c77dff", "#4de1e1"];
+
+function box(x: number, y: number, width: number, height: number): HTMLDivElement {
+  const el = document.createElement("div");
+  el.style.cssText = `position:absolute;overflow:hidden;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+  return el;
+}
+
+function testPattern(map: ScreenMap): HTMLElement {
+  const root = box(0, 0, map.width, map.height);
+  map.screens.forEach((s, i) => {
+    const el = box(s.x, s.y, s.width, s.height);
+    el.className = "test-screen";
+    el.style.color = COLORS[i % COLORS.length];
+    const sweep = document.createElement("i");
+    sweep.animate([{ transform: "translateX(0)" }, { transform: `translateX(${s.width}px)` }], {
+      duration: s.width * 4,
+      iterations: Infinity,
+    });
+    const name = document.createElement("b");
+    name.textContent = s.name;
+    name.style.fontSize = `${Math.min(s.height * 0.32, (s.width * 1.3) / s.name.length)}px`;
+    const info = document.createElement("span");
+    info.textContent = `${s.width}×${s.height}  x ${s.x}  y ${s.y}`;
+    info.style.fontSize = `${Math.max(12, s.height * 0.09)}px`;
+    el.append(sweep, name, info);
+    root.append(el);
+  });
+  return root;
+}
+
+type Media = { el: HTMLElement; ready: Promise<unknown>; release: () => void };
+
+const loaded = (el: HTMLElement, name: string) =>
+  new Promise((resolve, reject) => {
+    el.addEventListener(name, resolve, { once: true });
+    el.addEventListener("error", () => reject(new Error("File non riproducibile")), { once: true });
+  });
+
+/** Con `native` il file resta a grandezza originale, dall'angolo in alto a sinistra. */
+function createMedia(clip: Clip, play: Play, native: boolean): Media {
+  const style = `display:block;border:0;width:100%;height:${native ? "auto" : "100%"};object-fit:${clip.fit}`;
+
+  if (clip.kind === "html") {
+    const el = document.createElement("iframe");
+    el.setAttribute("sandbox", "allow-scripts");
+    el.style.cssText = style;
+    const ready = clip.blob.text().then((html) => {
+      const done = loaded(el, "load");
+      el.srcdoc = html;
+      return done;
+    });
+    return { el, ready, release() {} };
+  }
+
+  const url = URL.createObjectURL(clip.blob);
+  if (clip.kind === "image") {
+    const el = document.createElement("img");
+    el.style.cssText = style;
+    const ready = loaded(el, "load");
+    el.src = url;
+    return { el, ready, release: () => URL.revokeObjectURL(url) };
+  }
+
+  const el = document.createElement("video");
+  el.style.cssText = style;
+  el.muted = el.loop = el.playsInline = true;
+  const ready = loaded(el, "loadeddata").then(() => {
+    // Dopo una ricarica il loop riprende dal punto in cui sarebbe arrivato.
+    const elapsed = (Date.now() - play.startedAt) / 1000;
+    if (elapsed > 3 && Number.isFinite(el.duration)) el.currentTime = elapsed % el.duration;
+    return el.play();
+  });
+  el.src = url;
+  return {
+    el,
+    ready,
+    release() {
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+      URL.revokeObjectURL(url);
+    },
+  };
+}
+
+/** Una zona dell'uscita: tiene il contenuto in onda e dissolve verso il successivo. */
+class Region {
+  readonly el: HTMLDivElement;
+  private map: ScreenMap;
+  private area: Omit<Screen, "name">;
+  private wanted: string | null = null;
+  private releases = new Map<Element, () => void>();
+
+  constructor(map: ScreenMap, area: Omit<Screen, "name">) {
+    this.map = map;
+    this.area = area;
+    this.el = box(area.x, area.y, area.width, area.height);
+  }
+
+  show(play: Play | null, fadeMs: number) {
+    const key = play?.key ?? null;
+    if (key === this.wanted) return;
+    this.wanted = key;
+    if (play) this.enter(play, fadeMs).catch((error) => console.error("Contenuto non mostrato", error));
+    else this.leave(fadeMs);
+  }
+
+  private async enter(play: Play, fadeMs: number) {
+    const layer = box(0, 0, this.area.width, this.area.height);
+    layer.style.background = "#000";
+    layer.style.opacity = "0";
+    // Va nel documento prima di caricare: un iframe staccato non parte.
+    this.el.append(layer);
+
+    try {
+      if (play.clipId === TEST_PATTERN) {
+        layer.append(testPattern(this.map));
+      } else {
+        const clip = await getClip(play.clipId);
+        if (!clip) throw new Error("File non presente su questo computer");
+        const native = clip.width === this.map.width && this.area.width === this.map.width;
+        const media = createMedia(clip, play, native);
+        this.releases.set(layer, media.release);
+        layer.append(media.el);
+        await media.ready;
+      }
+    } catch (error) {
+      this.remove(layer); // resta in onda quello che c'era
+      throw error;
+    }
+
+    // Nel frattempo è stato lanciato altro.
+    if (this.wanted !== play.key) return this.remove(layer);
+
+    await layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs, fill: "forwards" }).finished;
+    while (layer.previousElementSibling) this.remove(layer.previousElementSibling);
+  }
+
+  private leave(fadeMs: number) {
+    for (const layer of [...this.el.children]) {
+      const opacity = getComputedStyle(layer).opacity;
+      layer
+        .animate([{ opacity }, { opacity: 0 }], { duration: fadeMs, fill: "forwards" })
+        .finished.then(() => this.remove(layer), () => {});
+    }
+  }
+
+  private remove(layer: Element) {
+    this.releases.get(layer)?.();
+    this.releases.delete(layer);
+    layer.remove();
+  }
+
+  destroy() {
+    [...this.el.children].forEach((layer) => this.remove(layer));
+  }
+}
+
+export class Stage {
+  private map: ScreenMap;
+  private fit: boolean;
+  private root: HTMLDivElement;
+  private base: Region;
+  private screens: Map<string, Region>;
+  private shade: HTMLDivElement;
+
+  constructor(host: HTMLElement, map: ScreenMap, fit: boolean) {
+    this.map = map;
+    this.fit = fit;
+    this.root = box(0, 0, map.width, map.height);
+    this.root.style.transformOrigin = "0 0";
+
+    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height });
+    // Nero pieno fuori dagli schermi, qualunque cosa contenga il file.
+    const path = map.screens.map((s) => `M${s.x} ${s.y}h${s.width}v${s.height}h${-s.width}z`).join("");
+    this.base.el.style.clipPath = `path("${path}")`;
+
+    this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s)]));
+
+    this.shade = box(0, 0, map.width, map.height);
+    this.shade.style.background = "#000";
+
+    this.root.append(this.base.el, ...[...this.screens.values()].map((r) => r.el), this.shade);
+    host.append(this.root);
+    this.resize();
+    window.addEventListener("resize", this.resize);
+  }
+
+  /** 1 pixel del canvas = 1 pixel dell'uscita, annullando lo zoom di Windows. */
+  private resize = () => {
+    const { width, height } = this.map;
+    const scale = this.fit
+      ? Math.min(window.innerWidth / width, window.innerHeight / height)
+      : 1 / window.devicePixelRatio;
+    this.root.style.transform = scale === 1 ? "none" : `scale(${scale})`;
+  };
+
+  apply(show: Show) {
+    this.base.show(show.base, show.fadeMs);
+    for (const [name, region] of this.screens) region.show(show.screens[name] ?? null, show.fadeMs);
+    this.shade.style.transition = show.blackout ? "opacity 200ms" : "opacity 100ms";
+    this.shade.style.opacity = String(show.blackout ? 1 : 1 - show.dimmer);
+  }
+
+  destroy() {
+    window.removeEventListener("resize", this.resize);
+    this.base.destroy();
+    this.screens.forEach((r) => r.destroy());
+    this.root.remove();
+  }
+}
