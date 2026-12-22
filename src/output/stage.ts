@@ -46,7 +46,7 @@ const loaded = (el: HTMLElement, name: string) =>
   });
 
 function createMedia(clip: Clip, play: Play): Media {
-  const style = `display:block;border:0;width:100%;height:100%;object-fit:${clip.fit}`;
+  const style = `display:block;border:0;width:100%;height:100%;object-fit:${play.canvas ? "fill" : clip.fit}`;
 
   if (clip.kind === "html") {
     const el = document.createElement("iframe");
@@ -109,12 +109,15 @@ class Region {
   readonly el: HTMLDivElement;
   private map: ScreenMap;
   private area: Area;
+  /** Parte della zona riempita dai contenuti, quando non è tutta. */
+  private frame: Area;
   private wanted: string | null = null;
   private releases = new Map<Element, () => void>();
 
-  constructor(map: ScreenMap, area: Area) {
+  constructor(map: ScreenMap, area: Area, frame: Area = { ...area, x: 0, y: 0 }) {
     this.map = map;
     this.area = area;
+    this.frame = frame;
     this.el = box(area.x, area.y, area.width, area.height);
   }
 
@@ -135,16 +138,16 @@ class Region {
 
     try {
       if (play.clipId === TEST_PATTERN) {
-        const pattern = testPattern(this.map);
-        pattern.style.left = `${-this.area.x}px`;
-        pattern.style.top = `${-this.area.y}px`;
-        layer.append(pattern);
+        layer.append(testPattern(this.map));
       } else {
         const clip = await getClip(play.clipId);
         if (!clip) throw new Error("File non presente su questo computer");
         const media = createMedia(clip, play);
         this.releases.set(layer, media.release);
-        layer.append(media.el);
+        const { x, y, width, height } = play.canvas ? { ...this.area, x: 0, y: 0 } : this.frame;
+        const holder = box(x, y, width, height);
+        holder.append(media.el);
+        layer.append(holder);
         await media.ready;
       }
     } catch (error) {
@@ -193,10 +196,9 @@ export class Stage {
     this.root = box(0, 0, map.width, map.height);
     this.root.style.transformOrigin = "0 0";
 
-    const area = usedArea(map);
-    this.base = new Region(map, area);
+    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height }, usedArea(map));
     // Nero pieno fuori dagli schermi, qualunque cosa contenga il file.
-    const path = map.screens.map((s) => `M${s.x - area.x} ${s.y - area.y}h${s.width}v${s.height}h${-s.width}z`).join("");
+    const path = map.screens.map((s) => `M${s.x} ${s.y}h${s.width}v${s.height}h${-s.width}z`).join("");
     this.base.el.style.clipPath = `path("${path}")`;
 
     this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s)]));

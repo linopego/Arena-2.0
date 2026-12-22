@@ -77,10 +77,11 @@ export function ControlPanel() {
     navigator.storage?.persist?.().catch(() => {});
     const bank = banksState.get().current;
     const problems: string[] = [];
+    let added: string | null = null;
     for (const file of files) {
       try {
         const slot = freeSlot(await listClips(), bank, from);
-        await importFile(file, mapState.get(), { bank, slot });
+        added = await importFile(file, mapState.get(), { bank, slot });
       } catch (error) {
         problems.push((error as Error).message);
       }
@@ -88,6 +89,8 @@ export function ControlPanel() {
       await refresh();
     }
     setMessages(problems);
+    // Mostra subito dove andrà il file, così si corregge prima di mandarlo in onda.
+    if (added) setSelectedId(added);
   };
 
   useEffect(() => {

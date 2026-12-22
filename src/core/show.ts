@@ -6,8 +6,15 @@ export const TEST_PATTERN = "test-pattern";
 /** Destinazioni speciali; ogni altro valore è il nome di uno schermo. */
 export const WHOLE = "*tutto";
 export const EACH = "*ogni";
+export const CANVAS = "*monitor";
 
-export type Play = { key: string; clipId: string; startedAt: number };
+export type Play = {
+  key: string;
+  clipId: string;
+  startedAt: number;
+  /** Steso su tutto il monitor, parti non visibili comprese, come fa GrandVJ. */
+  canvas?: boolean;
+};
 
 export type Show = {
   /** Contenuto disteso su tutta l'uscita. */
@@ -21,19 +28,34 @@ export type Show = {
 
 export const EMPTY_SHOW: Show = { base: null, screens: {}, dimmer: 1, blackout: false, fadeMs: 1000 };
 
-/** Propone dove mandare un file nuovo guardando le sue dimensioni e il suo nome. */
-export function suggestTarget(map: ScreenMap, fileName: string, width: number, height: number): string {
-  const sameSize = map.screens.filter((s) => s.width === width && s.height === height);
-  if (sameSize.length === 1) return sameSize[0].name;
-  const words = fileName.toUpperCase().split(/[^A-Z0-9]+/);
-  const named = (sameSize.length ? sameSize : map.screens).find((s) => words.includes(s.name.toUpperCase()));
-  if (named) return named.name;
-  const area = usedArea(map);
-  return area.width === width && area.height === height ? WHOLE : EACH;
+const sameShape = (a: { width: number; height: number }, b: { width: number; height: number }) =>
+  Math.abs((a.width * b.height) / (a.height * b.width) - 1) < 0.02;
+
+/**
+ * Propone dove mandare un file nuovo guardando nome e proporzioni. Nel dubbio un video o una
+ * pagina HTML è un'unica scena per tutta la parete, un'immagine è un logo da ripetere.
+ */
+export function suggestTarget(
+  map: ScreenMap,
+  file: { name: string; kind: "video" | "image" | "html"; width: number; height: number },
+): string {
+  const words = file.name.toUpperCase().split(/[^A-Z0-9]+/);
+  const named = map.screens.filter((s) => words.includes(s.name.toUpperCase()));
+  if (named.length === 1) return named[0].name;
+  if (file.width > 0 && file.height > 0) {
+    if (file.width === map.width && file.height === map.height) return CANVAS;
+    if (sameShape(file, usedArea(map))) return WHOLE;
+    const matching = map.screens.filter((s) => sameShape(file, s));
+    if (matching.length === 1) return matching[0].name;
+    if (matching.length > 1) return EACH;
+  }
+  return file.kind === "image" ? EACH : WHOLE;
 }
 
 export function launch(show: Show, map: ScreenMap, play: Play, target: string): Show {
-  if (target === WHOLE) return { ...show, base: play, screens: {} };
+  if (target === WHOLE || target === CANVAS) {
+    return { ...show, base: { ...play, canvas: target === CANVAS }, screens: {} };
+  }
   if (map.screens.some((s) => s.name === target)) {
     return { ...show, screens: { ...show.screens, [target]: play } };
   }

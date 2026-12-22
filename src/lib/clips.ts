@@ -123,7 +123,7 @@ async function preview(kind: ClipKind, blob: Blob): Promise<Preview> {
 }
 
 /** Controlla che il browser sappia aprire il file, poi lo salva su questo computer. */
-export async function importFile(file: File, map: ScreenMap, place: Place): Promise<void> {
+export async function importFile(file: File, map: ScreenMap, place: Place): Promise<string> {
   const kind = kindOf(file);
   if (!kind) throw new Error(`${file.name}: formato non supportato. Usa video, immagini o pagine HTML.`);
 
@@ -135,14 +135,15 @@ export async function importFile(file: File, map: ScreenMap, place: Place): Prom
     throw new Error(`${file.name}: il browser non riesce ad aprirlo.${hint}`);
   }
 
+  const id = crypto.randomUUID();
   try {
     await saveClip({
-      id: crypto.randomUUID(),
+      id,
       name: file.name.replace(/\.[^.]+$/, ""),
       kind,
       blob: file,
       ...info,
-      target: suggestTarget(map, file.name, info.width, info.height),
+      target: suggestTarget(map, { name: file.name, kind, ...info }),
       fit: kind === "image" ? "contain" : "cover",
       beats: 0,
       pad: null,
@@ -152,4 +153,5 @@ export async function importFile(file: File, map: ScreenMap, place: Place): Prom
   } catch {
     throw new Error(`${file.name}: non salvato, probabilmente manca spazio sul disco.`);
   }
+  return id;
 }

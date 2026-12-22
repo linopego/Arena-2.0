@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EACH, EMPTY_SHOW, WHOLE, isOnAir, launch, parseShow, stopAll, stopClip, suggestTarget } from "../src/core/show.ts";
+import { CANVAS, EACH, EMPTY_SHOW, WHOLE, isOnAir, launch, parseShow, stopAll, stopClip, suggestTarget } from "../src/core/show.ts";
 
 const screen = (name: string, x: number) => ({ name, x, y: 0, width: 100, height: 100 });
 const map = { name: "Test", width: 200, height: 100, screens: [screen("SX", 0), screen("DX", 100)] };
@@ -60,10 +60,22 @@ test("propone la destinazione dalle dimensioni e dal nome del file", () => {
       { name: "FASCIA", x: 0, y: 256, width: 2048, height: 256 },
     ],
   };
-  assert.equal(suggestTarget(wall, "natale.mp4", 2048, 256), "FASCIA");
-  assert.equal(suggestTarget(wall, "natale_DX_896x256.mp4", 896, 256), "DX");
-  assert.equal(suggestTarget(wall, "natale.mp4", 896, 256), EACH); // due schermi uguali: non si può sapere
-  assert.equal(suggestTarget(wall, "natale.mp4", 2048, 512), WHOLE);
-  assert.equal(suggestTarget(wall, "logo fascia.html", 0, 0), "FASCIA");
-  assert.equal(suggestTarget(wall, "logo.png", 500, 500), EACH);
+  const video = (name: string, width: number, height: number) => suggestTarget(wall, { name, kind: "video", width, height });
+  assert.equal(video("natale.mp4", 2048, 512), WHOLE);
+  assert.equal(video("natale.mp4", 4096, 1024), WHOLE); // stesse proporzioni, più definita
+  assert.equal(video("natale.mp4", 1920, 1080), WHOLE);
+  assert.equal(video("natale.mp4", 2048, 900), CANVAS);
+  assert.equal(video("natale.mp4", 2048, 256), "FASCIA");
+  assert.equal(video("natale_DX_896x256.mp4", 896, 256), "DX");
+  assert.equal(video("natale.mp4", 896, 256), EACH); // due ledwall uguali: non si può sapere
+  assert.equal(video("CENTRALE_DX_FASCIA.mp4", 2048, 512), WHOLE);
+  assert.equal(suggestTarget(wall, { name: "natale.html", kind: "html", width: 0, height: 0 }), WHOLE);
+  assert.equal(suggestTarget(wall, { name: "natale fascia.html", kind: "html", width: 0, height: 0 }), "FASCIA");
+  assert.equal(suggestTarget(wall, { name: "logo.png", kind: "image", width: 500, height: 500 }), EACH);
+});
+
+test("la destinazione decide se il file copre il monitor o solo i ledwall", () => {
+  const onMonitor = launch(EMPTY_SHOW, map, play("a"), CANVAS);
+  assert.equal(onMonitor.base?.canvas, true);
+  assert.equal(launch(EMPTY_SHOW, map, onMonitor.base!, WHOLE).base?.canvas, false);
 });

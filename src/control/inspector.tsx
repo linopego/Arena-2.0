@@ -1,7 +1,7 @@
 "use client";
 
 import type { ScreenMap } from "@/core/map";
-import { EACH, WHOLE } from "@/core/show";
+import { CANVAS, EACH, WHOLE } from "@/core/show";
 import type { Clip } from "@/lib/clips";
 import { padLabel, type MidiStatus } from "@/lib/use-midi";
 import { targetLabel } from "./target-icon";
@@ -29,7 +29,7 @@ export function Inspector(props: {
   return (
     <section aria-label="Grafica selezionata" className="panel flex min-h-20 flex-wrap items-end gap-3 p-3">
       <label className={label}>
-        Nome
+        <span>Nome{clip.width > 0 && ` (file ${clip.width}×${clip.height})`}</span>
         <input
           key={clip.id}
           className="field"
@@ -44,12 +44,12 @@ export function Inspector(props: {
       <label className={label}>
         Dove va
         <select className="field" value={clip.target} onChange={(e) => onChange({ target: e.target.value })}>
-          {[...new Set([WHOLE, EACH, ...map.screens.map((s) => s.name), clip.target])].map((t) => (
+          {[...new Set([WHOLE, EACH, ...map.screens.map((s) => s.name), CANVAS, clip.target])].map((t) => (
             <option key={t} value={t}>{targetLabel(t)}</option>
           ))}
         </select>
       </label>
-      {clip.kind !== "html" && (
+      {clip.kind !== "html" && clip.target !== CANVAS && (
         <label className={label}>
           Adattamento
           <select className="field" value={clip.fit} onChange={(e) => onChange({ fit: e.target.value as Clip["fit"] })}>
