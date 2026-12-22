@@ -1,5 +1,5 @@
 import { usedArea, type Area, type ScreenMap } from "@/core/map";
-import { TEST_PATTERN, type Deck, type Play, type Show } from "@/core/show";
+import { TEST_PATTERN, targetScreens, type Deck, type Play, type Show } from "@/core/show";
 import { loopRate } from "@/core/tempo";
 import { applyAudioOutput } from "@/lib/audio-output";
 import { getClip, type Clip } from "@/lib/clips";
@@ -60,8 +60,13 @@ const loaded = (el: HTMLElement, name: string) =>
     el.addEventListener("error", () => reject(new Error("File non riproducibile")), { once: true });
   });
 
-/** `sound` manca nelle anteprime, che sono sempre mute. */
-function createMedia(clip: Clip, play: Play, sound?: Sound): Media {
+type Size = { width: number; height: number };
+
+/**
+ * `size` è lo spazio da riempire, `page` la misura con cui sono fatte le pagine HTML da stirare.
+ * `sound` manca nelle anteprime, che sono sempre mute.
+ */
+function createMedia(clip: Clip, play: Play, size: Size, page: Size, sound?: Sound): Media {
   const style = `display:block;border:0;width:100%;height:100%;object-fit:${play.canvas ? "fill" : clip.fit}`;
 
   if (clip.kind === "html") {
@@ -69,6 +74,13 @@ function createMedia(clip: Clip, play: Play, sound?: Sound): Media {
     el.setAttribute("sandbox", "allow-scripts");
     if (sound && clip.sound) el.allow = "autoplay";
     el.style.cssText = style;
+    if (clip.fit === "fill" && !play.canvas) {
+      // Una pagina non si deforma da sola: la si apre a misura intera e si stira il risultato.
+      el.style.width = `${page.width}px`;
+      el.style.height = `${page.height}px`;
+      el.style.transformOrigin = "0 0";
+      el.style.transform = `scale(${size.width / page.width}, ${size.height / page.height})`;
+    }
     // Senza questo il browser mette un fondo bianco dietro la pagina e copre il loop sotto.
     if (clip.over) el.style.colorScheme = "normal";
     const ready = clip.blob.text().then((html) => {
@@ -230,6 +242,15 @@ class Region {
     else this.leave(fadeMs);
   }
 
+  /** Dove mettere il file, rispetto a questa zona. Può sporgere: ogni zona ne mostra la sua parte. */
+  private frameOf(clip: Clip, play: Play): Area {
+    if (play.canvas) return { ...this.area, x: 0, y: 0 };
+    const names = clip.spread && play.target ? targetScreens(this.map, play.target) : [];
+    if (names.length < 2) return this.frame;
+    const whole = usedArea({ ...this.map, screens: this.map.screens.filter((s) => names.includes(s.name)) });
+    return { ...whole, x: whole.x - this.area.x, y: whole.y - this.area.y };
+  }
+
   private async enter(play: Play, fadeMs: number) {
     const layer = box(0, 0, this.area.width, this.area.height);
     if (!this.clear) layer.style.background = "#000";
@@ -244,9 +265,9 @@ class Region {
       } else {
         const clip = await getClip(play.clipId);
         if (!clip) throw new Error("File non presente su questo computer");
-        media = createMedia(clip, play, this.sound);
+        const { x, y, width, height } = this.frameOf(clip, play);
+        media = createMedia(clip, play, { width, height }, usedArea(this.map), this.sound);
         this.media.set(layer, media);
-        const { x, y, width, height } = play.canvas ? { ...this.area, x: 0, y: 0 } : this.frame;
         const holder = box(x, y, width, height);
         holder.append(media.el);
         layer.append(holder);

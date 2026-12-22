@@ -23,6 +23,8 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 
 La posizione scelta con la matita per un loop **resta anche per quelli lanciati dopo**, da mouse, pad, tasti, telefono e cambio automatico. Si legge e si cambia sotto l'anteprima, in **I prossimi loop vanno**. Con **Ognuno dove è impostato** ogni grafica torna alla sua. I loghi tengono sempre la loro posizione.
 
+**Adattamento**, nella matita: **Riempi** taglia i bordi in più, **Stira** deforma il file fino a riempire tutto, **Mostra intero** lascia le parti vuote nere. Con due o più ledwall, **Uno solo, steso su tutti** allunga una sola immagine su quelli scelti invece di ripeterla. Queste due scelte valgono solo per quella grafica. Le pagine HTML da stirare devono essere fatte a 2048×512.
+
 Al caricamento l'app propone la destinazione da proporzioni e nome del file (`natale_DX.mp4`).
 
 ## Audio

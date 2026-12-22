@@ -1,7 +1,7 @@
 "use client";
 
 import type { ScreenMap } from "@/core/map";
-import { CANVAS } from "@/core/show";
+import { CANVAS, targetScreens } from "@/core/show";
 import type { Clip } from "@/lib/clips";
 import { useSoundCheck } from "@/lib/audio-output";
 import { padLabel } from "@/lib/use-midi";
@@ -57,12 +57,26 @@ export function Inspector(props: {
           <option value="over">Sopra (logo)</option>
         </select>
       </label>
-      {clip.kind !== "html" && target !== CANVAS && (
+      {targetScreens(map, target).length > 1 && (
+        <label className={label}>
+          Su più ledwall
+          <select className="field" value={clip.spread ? "one" : "each"} onChange={(e) => onChange({ spread: e.target.value === "one" })}>
+            <option value="each">Ripetuto su ognuno</option>
+            <option value="one">Uno solo, steso su tutti</option>
+          </select>
+        </label>
+      )}
+      {target !== CANVAS && (
         <label className={label}>
           Adattamento
-          <select className="field" value={clip.fit} onChange={(e) => onChange({ fit: e.target.value as Clip["fit"] })}>
-            <option value="cover">Riempi</option>
-            <option value="contain">Mostra intero</option>
+          <select
+            className="field"
+            value={clip.kind === "html" && clip.fit === "contain" ? "cover" : clip.fit}
+            onChange={(e) => onChange({ fit: e.target.value as Clip["fit"] })}
+          >
+            <option value="cover">{clip.kind === "html" ? "Normale" : "Riempi, taglia i bordi"}</option>
+            <option value="fill">Stira, senza tagli</option>
+            {clip.kind !== "html" && <option value="contain">Mostra intero</option>}
           </select>
         </label>
       )}

@@ -121,7 +121,7 @@ export function ControlPanel() {
     await save(updated);
     // La posizione scelta per un loop resta anche per i successivi.
     if (patch.target && !clip.over && !placement.own) placementState.set({ target: patch.target, own: false });
-    if (["target", "over", "sound", "fit", "beats"].some((name) => name in patch)) {
+    if (["target", "over", "spread", "sound", "fit", "beats"].some((name) => name in patch)) {
       refreshClip(updated, "target" in patch || "over" in patch);
     }
   };
