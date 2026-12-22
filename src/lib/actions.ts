@@ -1,7 +1,7 @@
-import { TEST_PATTERN, WHOLE, commit, isOnAir, launch, plays, stopAll, stopClip, type Show } from "@/core/show";
+import { TEST_PATTERN, WHOLE, commit, isOnAir, launch, placed, plays, stopAll, stopClip, type Show } from "@/core/show";
 import { nextBeat } from "@/core/tempo";
 import type { Clip } from "./clips";
-import { autoState, cueState, mapState, showState, tempoState } from "./shared-state";
+import { autoState, cueState, mapState, placementState, showState, tempoState } from "./shared-state";
 
 const PRELOAD = 150; // ms per caricare il file prima del battito
 
@@ -27,10 +27,11 @@ function goLive(next: Show) {
 }
 
 /** Lancia o toglie una grafica in sala. */
-export function toggleLive({ id, target, over }: Launchable) {
+export function toggleLive(clip: Launchable) {
+  const { id, over } = clip;
   const show = showState.get();
   const play = plays(show).find((p) => p.clipId === id);
-  if (!play) return goLive(launch(show, mapState.get(), newPlay(id, launchTime(show)), target, over));
+  if (!play) return goLive(launch(show, mapState.get(), newPlay(id, launchTime(show)), placed(placementState.get(), clip), over));
   if (play.startedAt > Date.now() && before?.keys.includes(play.key)) {
     const { base, screens, over: logos } = before.show;
     before = null;
@@ -40,9 +41,10 @@ export function toggleLive({ id, target, over }: Launchable) {
 }
 
 /** Lancia o toglie una grafica nella prova; al primo tocco la prova parte da ciò che è in onda. */
-export function toggleCue({ id, target, over }: Launchable) {
+export function toggleCue(clip: Launchable) {
+  const { id, over } = clip;
   const show = cueState.get().show ?? showState.get();
-  const next = isOnAir(show, id) ? stopClip(show, id) : launch(show, mapState.get(), newPlay(id, Date.now()), target, over);
+  const next = isOnAir(show, id) ? stopClip(show, id) : launch(show, mapState.get(), newPlay(id, Date.now()), placed(placementState.get(), clip), over);
   cueState.set({ on: true, show: next });
 }
 
@@ -68,11 +70,14 @@ export function toggleTest() {
   );
 }
 
-/** Applica una modifica a una grafica già in onda o in prova, senza ricominciare il loop. */
-export function refreshClip({ id, target, over }: Launchable) {
+/** Applica una modifica a una grafica già in onda o in prova, senza ricominciare il loop. Si sposta solo se `moved`. */
+export function refreshClip(clip: Launchable, moved: boolean) {
+  const { id, over } = clip;
   const update = (show: Show) => {
     const play = plays(show).find((p) => p.clipId === id);
-    return play && launch(stopClip(show, id), mapState.get(), { ...play, key: crypto.randomUUID() }, target, over);
+    if (!play) return;
+    const target = (!moved && play.target) || placed(placementState.get(), clip);
+    return launch(stopClip(show, id), mapState.get(), { ...play, key: crypto.randomUUID() }, target, over);
   };
   const live = update(showState.get());
   if (live) showState.set(live);

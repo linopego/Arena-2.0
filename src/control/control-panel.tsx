@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { freeSlot, move, type Place } from "@/core/banks";
-import { isOnAir, plays } from "@/core/show";
+import { isOnAir, placed, plays } from "@/core/show";
 import { addTap, tempoFromTaps } from "@/core/tempo";
 import { clearAll, dropClips, refreshClip, sendCue, toggleCue, toggleLive, toggleTest } from "@/lib/actions";
 import { deleteClip, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
 import { goFullscreen, openOutput, useOutputOpen } from "@/lib/output-window";
-import { banksState, controlPads, cueState, mapState, outputInfo, pinState, showState, tempoState, type ControlName } from "@/lib/shared-state";
+import { banksState, controlPads, cueState, mapState, outputInfo, pinState, placementState, showState, tempoState, type ControlName } from "@/lib/shared-state";
 import { useAudioTempo } from "@/lib/use-audio-tempo";
 import { useAutoBank } from "@/lib/use-auto-bank";
 import { useKeyboard } from "@/lib/use-keyboard";
@@ -37,6 +37,7 @@ function changeBank(step: number) {
 export function ControlPanel() {
   const show = showState.use();
   const cue = cueState.use();
+  const placement = placementState.use();
   const map = mapState.use();
   const banks = banksState.use();
   const tempo = tempoState.use();
@@ -118,7 +119,11 @@ export function ControlPanel() {
   const change = async (clip: Clip, patch: Partial<Clip>) => {
     const updated = { ...clip, ...patch };
     await save(updated);
-    if (["target", "over", "sound", "fit", "beats"].some((name) => name in patch)) refreshClip(updated);
+    // La posizione scelta per un loop resta anche per i successivi.
+    if (patch.target && !clip.over && !placement.own) placementState.set({ target: patch.target, own: false });
+    if (["target", "over", "sound", "fit", "beats"].some((name) => name in patch)) {
+      refreshClip(updated, "target" in patch || "over" in patch);
+    }
   };
 
   const remove = async (clip: Clip) => {
@@ -271,6 +276,7 @@ export function ControlPanel() {
           <Previews map={map} />
           <Inspector
             clip={selected}
+            target={selected ? placed(placement, selected) : ""}
             map={map}
             learning={!!learning && "clipId" in learning && learning.clipId === selectedId}
             onLearn={() => selected && setLearning(learning ? null : { clipId: selected.id })}

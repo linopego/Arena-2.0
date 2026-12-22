@@ -1,22 +1,25 @@
 "use client";
 
 import type { ScreenMap } from "@/core/map";
-import { CANVAS, EACH, WHOLE, joinScreens, targetScreens } from "@/core/show";
+import { CANVAS } from "@/core/show";
 import type { Clip } from "@/lib/clips";
 import { useSoundCheck } from "@/lib/audio-output";
 import { padLabel } from "@/lib/use-midi";
+import { TargetPicker } from "./target-picker";
 
 const label = "flex min-w-0 flex-1 basis-32 flex-col gap-1 text-xs text-neutral-400";
 
 export function Inspector(props: {
   clip: Clip | null;
+  /** Dove va davvero, contando la posizione comune. */
+  target: string;
   map: ScreenMap;
   learning: boolean;
   onLearn: () => void;
   onChange: (patch: Partial<Clip>) => void;
   onDelete: () => void;
 }) {
-  const { clip, map, learning, onLearn, onChange, onDelete } = props;
+  const { clip, target, map, learning, onLearn, onChange, onDelete } = props;
   const soundCheck = useSoundCheck(clip);
   if (!clip) {
     return (
@@ -25,12 +28,6 @@ export function Inspector(props: {
       </section>
     );
   }
-
-  const chosen = targetScreens(map, clip.target);
-  const toggleScreen = (name: string) => {
-    const names = map.screens.map((s) => s.name).filter((n) => (n === name ? !chosen.includes(n) : chosen.includes(n)));
-    if (names.length) onChange({ target: joinScreens(map, names) });
-  };
 
   return (
     <section aria-label="Grafica selezionata" className="panel flex min-h-20 flex-wrap items-end gap-3 p-3">
@@ -47,37 +44,12 @@ export function Inspector(props: {
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
       </label>
-      <label className={label}>
+      <div className="flex flex-[2] basis-72 flex-col gap-1 text-xs text-neutral-400">
         Dove va
-        <select className="field" value={chosen.length ? EACH : clip.target} onChange={(e) => onChange({ target: e.target.value })}>
-          <option value={WHOLE}>Unica su tutti i ledwall</option>
-          <option value={EACH}>Sui ledwall che scelgo</option>
-          <option value={CANVAS}>Monitor intero, come GrandVJ</option>
-        </select>
-      </label>
-      {chosen.length > 0 && (
-        <div role="group" aria-label="Ledwall scelti" className="flex flex-col gap-1 text-xs text-neutral-400">
-          Ledwall accesi
-          <div className="flex gap-1">
-            {map.screens.map(({ name }) => {
-              const on = chosen.includes(name);
-              return (
-                <button
-                  key={name}
-                  aria-pressed={on}
-                  disabled={on && chosen.length === 1}
-                  onClick={() => toggleScreen(name)}
-                  className={`rounded-md border px-3 py-2 text-sm ${
-                    on ? "border-sky-500 bg-sky-900 text-white" : "border-neutral-700 text-neutral-400 hover:text-white"
-                  }`}
-                >
-                  {name}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex gap-1">
+          <TargetPicker map={map} label="Dove va" target={target} onChange={(next) => onChange({ target: next })} />
         </div>
-      )}
+      </div>
       <label className={label}>
         Livello
         <select className="field" value={clip.over ? "over" : "main"} onChange={(e) => onChange({ over: e.target.value === "over" })}>
@@ -85,7 +57,7 @@ export function Inspector(props: {
           <option value="over">Sopra (logo)</option>
         </select>
       </label>
-      {clip.kind !== "html" && clip.target !== CANVAS && (
+      {clip.kind !== "html" && target !== CANVAS && (
         <label className={label}>
           Adattamento
           <select className="field" value={clip.fit} onChange={(e) => onChange({ fit: e.target.value as Clip["fit"] })}>

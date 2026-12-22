@@ -24,10 +24,23 @@ export function joinScreens(map: ScreenMap, names: string[]): string {
   return map.screens.every((s) => names.includes(s.name)) ? EACH : names.join(SEPARATOR);
 }
 
+/**
+ * Posizione comune a tutti i loop; vuota = ognuno la sua. `own` ricorda che è stata scelta apposta
+ * la posizione propria, e allora la matita non la rende più comune.
+ */
+export type Placement = { target: string; own: boolean };
+export const DEFAULT_PLACEMENT: Placement = { target: "", own: false };
+
+/** Dove va davvero una grafica: i loghi tengono sempre la loro posizione. */
+export const placed = (placement: Placement, clip: { target: string; over: boolean }): string =>
+  clip.over || !placement.target ? clip.target : placement.target;
+
 export type Play = {
   key: string;
   clipId: string;
   startedAt: number;
+  /** Destinazione con cui è stata lanciata. */
+  target?: string;
   /** Steso su tutto il monitor, parti non visibili comprese, come fa GrandVJ. */
   canvas?: boolean;
 };
@@ -96,7 +109,8 @@ function place(deck: Deck, map: ScreenMap, play: Play, target: string): Deck {
     : { base: deck.base, screens: { ...deck.screens, ...plays } };
 }
 
-export function launch(show: Show, map: ScreenMap, play: Play, target: string, over = false): Show {
+export function launch(show: Show, map: ScreenMap, started: Play, target: string, over = false): Show {
+  const play = { ...started, target };
   const at = play.startedAt;
   if (over) return { ...show, over: place(show.over, map, play, target), at };
   return { ...show, ...place(show, map, play, target), at };

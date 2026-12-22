@@ -21,6 +21,8 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 - **Sui ledwall che scelgo:** accendi quelli che vuoi tra **CENTRALE**, **DX** (896×256) e **FASCIA** (2048×256). La grafica si ripete su ciascuno, gli altri restano come sono.
 - **Monitor intero, come GrandVJ:** il file si stende su tutto il monitor senza correzioni.
 
+La posizione scelta con la matita per un loop **resta anche per quelli lanciati dopo**, da mouse, pad, tasti, telefono e cambio automatico. Si legge e si cambia sotto l'anteprima, in **I prossimi loop vanno**. Con **Ognuno dove è impostato** ogni grafica torna alla sua. I loghi tengono sempre la loro posizione.
+
 Al caricamento l'app propone la destinazione da proporzioni e nome del file (`natale_DX.mp4`).
 
 ## Audio

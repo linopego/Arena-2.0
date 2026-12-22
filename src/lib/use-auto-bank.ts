@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import { nextChange, nextItem } from "@/core/auto";
-import { TEST_PATTERN, isOnAir, launch } from "@/core/show";
+import { TEST_PATTERN, isOnAir, launch, placed } from "@/core/show";
 import { nextBeat } from "@/core/tempo";
 import { listClips } from "./clips";
-import { autoState, mapState, showState, tempoState } from "./shared-state";
+import { autoState, mapState, placementState, showState, tempoState } from "./shared-state";
 
 const LEAD = 700; // ms di anticipo, per caricare il file prima del cambio
 
@@ -40,7 +40,7 @@ export function useAutoBank(active: boolean) {
       const next = nextItem(clips, auto.bank, (id) => id === latest?.clipId);
       if (next && !isOnAir(show, TEST_PATTERN)) {
         lastChange = at;
-        showState.set(launch(show, mapState.get(), { key: crypto.randomUUID(), clipId: next.id, startedAt: at }, next.target));
+        showState.set(launch(show, mapState.get(), { key: crypto.randomUUID(), clipId: next.id, startedAt: at }, placed(placementState.get(), next)));
       }
       schedule(at);
     };

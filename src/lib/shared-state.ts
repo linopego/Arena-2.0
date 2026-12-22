@@ -3,7 +3,7 @@ import defaultMap from "../../config/mappa.json";
 import { parseMap, type ScreenMap } from "@/core/map";
 import { DEFAULT_AUTO, parseAuto } from "@/core/auto";
 import { DEFAULT_BANKS, parseBanks } from "@/core/banks";
-import { EMPTY_SHOW, parseShow, type Show } from "@/core/show";
+import { DEFAULT_PLACEMENT, EMPTY_SHOW, parseShow, type Placement, type Show } from "@/core/show";
 import { DEFAULT_TEMPO, parseTempo } from "@/core/tempo";
 
 /** Comandi del pannello che si possono assegnare a un pad, a un tasto o a un cursore MIDI. */
@@ -74,6 +74,12 @@ export type Cue = { on: boolean; show: Show | null };
 export const cueState = sharedState<Cue>("regia.cue", { on: false, show: null }, (raw) => {
   const { on, show } = (raw ?? {}) as Partial<Cue>;
   return { on: on === true, show: on === true && show ? parseShow(show) : null };
+});
+
+/** Posizione che vale per tutti i loop lanciati da qui in poi. */
+export const placementState = sharedState<Placement>("regia.placement", DEFAULT_PLACEMENT, (raw) => {
+  const { target, own } = (raw ?? {}) as Partial<Placement>;
+  return { target: typeof target === "string" ? target : "", own: own === true };
 });
 
 export const autoState = sharedState("regia.auto", DEFAULT_AUTO, parseAuto);

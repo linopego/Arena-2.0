@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { COLUMNS, freeSlot, slotCount, type Place } from "@/core/banks";
 import type { ScreenMap } from "@/core/map";
-import { isOnAir, plays, type Show } from "@/core/show";
+import { isOnAir, placed, plays, type Show } from "@/core/show";
 import type { Clip } from "@/lib/clips";
-import { banksState } from "@/lib/shared-state";
+import { banksState, placementState } from "@/lib/shared-state";
 import { padLabel } from "@/lib/use-midi";
 import { AutoBank } from "./auto-bank";
 import { TargetIcon } from "./target-icon";
@@ -27,6 +27,7 @@ export function ClipGrid(props: {
 }) {
   const { clips, map, show, cue, selectedId, onToggle, onSelect, onMove, onFiles, onPick } = props;
   const banks = banksState.use();
+  const placement = placementState.use();
   const [renaming, setRenaming] = useState<number | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
@@ -170,7 +171,7 @@ export function ClipGrid(props: {
                 <span className="flex items-center gap-1.5 px-2 py-1.5 text-neutral-400">
                   <span className="mr-auto truncate text-xs text-neutral-100">{clip.name}</span>
                   {clip.over && <span className="text-[10px]">Sopra</span>}
-                  <TargetIcon map={map} target={clip.target} />
+                  <TargetIcon map={map} target={placed(placement, clip)} />
                 </span>
               </button>
               {clip.pad && (

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CANVAS, EACH, EMPTY_SHOW, WHOLE, commit, isOnAir, joinScreens, launch, parseShow, stopAll, stopClip, suggestTarget, targetScreens } from "../src/core/show.ts";
+import { CANVAS, EACH, EMPTY_SHOW, WHOLE, commit, isOnAir, joinScreens, placed, launch, parseShow, stopAll, stopClip, suggestTarget, targetScreens } from "../src/core/show.ts";
 
 const screen = (name: string, x: number) => ({ name, x, y: 0, width: 100, height: 100 });
 const map = { name: "Test", width: 200, height: 100, screens: [screen("SX", 0), screen("DX", 100)] };
@@ -24,7 +24,8 @@ test("un contenuto su uno schermo lascia in onda il resto", () => {
 test("'ogni schermo' riempie tutti gli schermi con lo stesso avvio", () => {
   const show = launch(launch(EMPTY_SHOW, map, play("sfondo"), WHOLE), map, play("logo"), EACH);
   assert.equal(show.base, null);
-  assert.deepEqual(show.screens, { SX: play("logo"), DX: play("logo") });
+  const expected = { ...play("logo"), target: EACH };
+  assert.deepEqual(show.screens, { SX: expected, DX: expected });
 });
 
 test("se lo schermo scelto non c'è più, il contenuto va su ogni schermo", () => {
@@ -118,4 +119,11 @@ test("una grafica può andare solo su alcuni schermi, gli altri restano come son
   assert.deepEqual(targetScreens(three, `${a}|sparito`), [a]);
   assert.equal(targetScreens(three, "sparito").length, 3);
   assert.deepEqual(targetScreens(three, WHOLE), []);
+});
+
+test("la posizione comune vale per i loop e non per i loghi", () => {
+  const common = { target: "SX", own: false };
+  assert.equal(placed(common, { target: WHOLE, over: false }), "SX");
+  assert.equal(placed(common, { target: EACH, over: true }), EACH);
+  assert.equal(placed({ target: "", own: true }, { target: WHOLE, over: false }), WHOLE);
 });

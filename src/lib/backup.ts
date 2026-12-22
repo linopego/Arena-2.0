@@ -1,9 +1,9 @@
 import { pack, unpack, type Backup } from "@/core/backup";
 import { dropClips } from "./actions";
 import { listClips, parseClip, replaceClips } from "./clips";
-import { autoState, backupState, banksState, controlPads, mapState } from "./shared-state";
+import { autoState, backupState, banksState, controlPads, mapState, placementState } from "./shared-state";
 
-const SETTINGS = { map: mapState, banks: banksState, pads: controlPads, auto: autoState };
+const SETTINGS = { map: mapState, banks: banksState, pads: controlPads, auto: autoState, placement: placementState };
 
 export async function downloadBackup() {
   const createdAt = Date.now();

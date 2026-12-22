@@ -2,7 +2,8 @@
 
 import { usedArea, type ScreenMap } from "@/core/map";
 import { sendCue } from "@/lib/actions";
-import { cueState } from "@/lib/shared-state";
+import { cueState, placementState } from "@/lib/shared-state";
+import { TargetPicker } from "./target-picker";
 
 function Screen({ title, src, ratio, outline }: { title: string; src: string; ratio: string; outline: string }) {
   return (
@@ -19,6 +20,23 @@ function Screen({ title, src, ratio, outline }: { title: string; src: string; ra
   );
 }
 
+/** Posizione comune: finché è impostata, ogni loop lanciato va lì, qualunque sia la sua. */
+function CommonPlacement({ map }: { map: ScreenMap }) {
+  const { target } = placementState.use();
+  return (
+    <div className={`flex min-w-0 items-center gap-2 rounded-lg ${target ? "text-sky-300" : "text-neutral-400"}`}>
+      <span className="shrink-0">I prossimi loop vanno</span>
+      <TargetPicker
+        map={map}
+        label="I prossimi loop vanno"
+        own="Ognuno dove è impostato"
+        target={target}
+        onChange={(next) => placementState.set({ target: next, own: next === "" })}
+      />
+    </div>
+  );
+}
+
 /** Ciò che è in onda e, quando si prova, ciò che sta per andarci. */
 export function Previews({ map }: { map: ScreenMap }) {
   const cue = cueState.use();
@@ -31,7 +49,7 @@ export function Previews({ map }: { map: ScreenMap }) {
         <Screen title="In onda" src="/output?fit=1" ratio={ratio} outline="outline-red-900" />
         {cue.on && <Screen title="In prova" src="/output?fit=1&cue=1" ratio={ratio} outline="outline-amber-500" />}
       </div>
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
         <button className="btn py-2" aria-pressed={cue.on} onClick={() => cueState.set({ on: !cue.on, show: null })}>
           {cue.on ? "Esci dalla prova" : "Prova prima di mandare in onda"}
         </button>
@@ -52,7 +70,9 @@ export function Previews({ map }: { map: ScreenMap }) {
             </button>
           </>
         )}
+        {!cue.on && <div className="ml-auto"><CommonPlacement map={map} /></div>}
       </div>
+      {cue.on && <div className="flex text-sm"><CommonPlacement map={map} /></div>}
     </div>
   );
 }
