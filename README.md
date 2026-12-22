@@ -53,7 +53,7 @@ Il PIN sta in `telecomando-pin.txt`, accanto al programma: per cambiarlo modific
 
 - I file restano nel browser del PC su cui li carichi: non vanno su internet e non compaiono sugli altri computer. Conserva gli originali. Cancellare i dati del sito in Chrome li elimina.
 - Dopo la prima apertura il sito parte anche senza rete.
-- La mappa iniziale è in `config/mappa.json`; quella cambiata dal pannello resta nel browser. La posizione della FASCIA e l'altezza 600 sono provvisorie.
+- La mappa iniziale è in `config/mappa.json`; quella cambiata dal pannello resta nel browser. Le misure sono in pixel LED, rilevate sul posto il 22/12/2026: il canvas 2048×900 si stende sul monitor (1920 di larghezza) e il processore lo riporta alle proporzioni giuste. SX1 non c'è ancora.
 
 ## Sviluppo
 

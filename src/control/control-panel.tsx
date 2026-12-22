@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { freeSlot, move, type Place } from "@/core/banks";
+import { usedArea } from "@/core/map";
 import { TEST_PATTERN, WHOLE, isOnAir, launch, stopAll, stopClip } from "@/core/show";
 import { addTap, bpmFromTaps } from "@/core/tempo";
 import { deleteClip, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
@@ -79,7 +80,7 @@ export function ControlPanel() {
     for (const file of files) {
       try {
         const slot = freeSlot(await listClips(), bank, from);
-        await importFile(file, mapState.get().width, { bank, slot });
+        await importFile(file, mapState.get(), { bank, slot });
       } catch (error) {
         problems.push((error as Error).message);
       }
@@ -189,6 +190,7 @@ export function ControlPanel() {
     onPhone,
   );
 
+  const area = usedArea(map);
   const selected = clips.find((c) => c.id === selectedId) ?? null;
   const startLearning = (next: Learning) => {
     if (midi.status !== "on") midi.connect();
@@ -260,7 +262,7 @@ export function ControlPanel() {
               title="Anteprima dell'uscita"
               tabIndex={-1}
               className="pointer-events-none max-h-[34vh] w-full bg-black"
-              style={{ aspectRatio: `${map.width} / ${map.height}` }}
+              style={{ aspectRatio: `${area.width} / ${area.height}` }}
             />
           </div>
           <Inspector

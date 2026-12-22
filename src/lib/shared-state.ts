@@ -71,7 +71,7 @@ export const controlPads = sharedState<ControlPads>("regia.pads", {}, (raw) => {
 });
 export const pinState = sharedState("regia.pin", "", (raw) => (typeof raw === "string" ? raw : ""));
 
-export const mapState = sharedState<ScreenMap>("regia.map", defaultMap, (raw) => {
+export const mapState = sharedState<ScreenMap>("regia.map-led", defaultMap, (raw) => {
   const result = parseMap(raw);
   return result.ok ? result.map : defaultMap;
 });

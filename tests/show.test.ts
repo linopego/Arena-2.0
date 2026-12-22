@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EACH, EMPTY_SHOW, WHOLE, isOnAir, launch, parseShow, stopAll, stopClip } from "../src/core/show.ts";
+import { EACH, EMPTY_SHOW, WHOLE, isOnAir, launch, parseShow, stopAll, stopClip, suggestTarget } from "../src/core/show.ts";
 
 const screen = (name: string, x: number) => ({ name, x, y: 0, width: 100, height: 100 });
 const map = { name: "Test", width: 200, height: 100, screens: [screen("SX", 0), screen("DX", 100)] };
@@ -47,4 +47,23 @@ test("lo stato salvato si rilegge uguale e i valori rovinati vengono scartati", 
   assert.deepEqual(parseShow(null), EMPTY_SHOW);
   assert.deepEqual(parseShow({ base: 3, screens: { SX: {} }, dimmer: "x" }), EMPTY_SHOW);
   assert.equal(parseShow({ dimmer: 7 }).dimmer, 1);
+});
+
+test("propone la destinazione dalle dimensioni e dal nome del file", () => {
+  const wall = {
+    name: "",
+    width: 2048,
+    height: 900,
+    screens: [
+      { name: "CENTRALE", x: 0, y: 0, width: 896, height: 256 },
+      { name: "DX", x: 1152, y: 0, width: 896, height: 256 },
+      { name: "FASCIA", x: 0, y: 256, width: 2048, height: 256 },
+    ],
+  };
+  assert.equal(suggestTarget(wall, "natale.mp4", 2048, 256), "FASCIA");
+  assert.equal(suggestTarget(wall, "natale_DX_896x256.mp4", 896, 256), "DX");
+  assert.equal(suggestTarget(wall, "natale.mp4", 896, 256), EACH); // due schermi uguali: non si può sapere
+  assert.equal(suggestTarget(wall, "natale.mp4", 2048, 512), WHOLE);
+  assert.equal(suggestTarget(wall, "logo fascia.html", 0, 0), "FASCIA");
+  assert.equal(suggestTarget(wall, "logo.png", 500, 500), EACH);
 });

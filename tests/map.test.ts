@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { overlaps, parseMap } from "../src/core/map.ts";
+import { overlaps, parseMap, usedArea } from "../src/core/map.ts";
 
 const screen = (over = {}) => ({ name: "A", x: 0, y: 0, width: 100, height: 50, ...over });
 const map = (screens: unknown, over = {}) => ({ name: "Test", width: 300, height: 100, screens, ...over });
@@ -46,6 +46,11 @@ test("rifiuta misure non intere, negative o mancanti", () => {
     assert.match(errorsOf(map([screen(bad)]))[0], /pixel interi/);
   }
   assert.match(errorsOf(map([screen()], { width: 0 }))[0], /canvas/);
+});
+
+test("l'area usata contiene tutti gli schermi e niente di più", () => {
+  const screens = [screen({ x: 10, y: 20 }), screen({ name: "B", x: 150, y: 30 })];
+  assert.deepEqual(usedArea({ name: "", width: 300, height: 100, screens }), { x: 10, y: 20, width: 240, height: 60 });
 });
 
 test("rifiuta una mappa vuota o non valida", () => {

@@ -1,5 +1,6 @@
 import { freeSlot, type Place } from "@/core/banks";
-import { EACH, WHOLE } from "@/core/show";
+import type { ScreenMap } from "@/core/map";
+import { suggestTarget } from "@/core/show";
 
 export type ClipKind = "video" | "image" | "html";
 
@@ -122,7 +123,7 @@ async function preview(kind: ClipKind, blob: Blob): Promise<Preview> {
 }
 
 /** Controlla che il browser sappia aprire il file, poi lo salva su questo computer. */
-export async function importFile(file: File, canvasWidth: number, place: Place): Promise<void> {
+export async function importFile(file: File, map: ScreenMap, place: Place): Promise<void> {
   const kind = kindOf(file);
   if (!kind) throw new Error(`${file.name}: formato non supportato. Usa video, immagini o pagine HTML.`);
 
@@ -141,8 +142,7 @@ export async function importFile(file: File, canvasWidth: number, place: Place):
       kind,
       blob: file,
       ...info,
-      // I file larghi come l'uscita sono fatti per coprirla tutta, come in GrandVJ.
-      target: info.width === canvasWidth ? WHOLE : EACH,
+      target: suggestTarget(map, file.name, info.width, info.height),
       fit: kind === "image" ? "contain" : "cover",
       beats: 0,
       pad: null,

@@ -86,7 +86,7 @@ export function OutputView() {
   return (
     <div className={`fixed inset-0 overflow-hidden bg-black ${hint ? "" : "cursor-none"}`}>
       <div ref={host} />
-      {measuring && !preview && <MeasureGrid />}
+      {measuring && !preview && <MeasureGrid width={map.width} height={map.height} />}
       {hint && (
         <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded bg-neutral-900 px-4 py-2 text-neutral-300">
           Clicca per lo schermo intero

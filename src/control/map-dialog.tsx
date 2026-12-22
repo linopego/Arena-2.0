@@ -52,7 +52,8 @@ export function MapDialog({ outputOpen, onClose }: { outputOpen: boolean; onClos
         </button>
       </div>
       <p className="text-sm text-neutral-400">
-        In pixel, dall&apos;angolo in alto a sinistra del monitor. Le modifiche si vedono subito sui ledwall.
+        In pixel dei ledwall, come li scrive la griglia. L&apos;uscita si adatta da sola al monitor. Le modifiche si vedono
+        subito.
       </p>
       <div className="mt-4 flex gap-4">
         {(["width", "height"] as const).map((field) => (

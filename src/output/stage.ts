@@ -1,4 +1,4 @@
-import type { Screen, ScreenMap } from "@/core/map";
+import { usedArea, type Area, type ScreenMap } from "@/core/map";
 import { TEST_PATTERN, type Play, type Show } from "@/core/show";
 import { loopRate } from "@/core/tempo";
 import { getClip, type Clip } from "@/lib/clips";
@@ -45,9 +45,8 @@ const loaded = (el: HTMLElement, name: string) =>
     el.addEventListener("error", () => reject(new Error("File non riproducibile")), { once: true });
   });
 
-/** Con `native` il file resta a grandezza originale, dall'angolo in alto a sinistra. */
-function createMedia(clip: Clip, play: Play, native: boolean): Media {
-  const style = `display:block;border:0;width:100%;height:${native ? "auto" : "100%"};object-fit:${clip.fit}`;
+function createMedia(clip: Clip, play: Play): Media {
+  const style = `display:block;border:0;width:100%;height:100%;object-fit:${clip.fit}`;
 
   if (clip.kind === "html") {
     const el = document.createElement("iframe");
@@ -109,11 +108,11 @@ function createMedia(clip: Clip, play: Play, native: boolean): Media {
 class Region {
   readonly el: HTMLDivElement;
   private map: ScreenMap;
-  private area: Omit<Screen, "name">;
+  private area: Area;
   private wanted: string | null = null;
   private releases = new Map<Element, () => void>();
 
-  constructor(map: ScreenMap, area: Omit<Screen, "name">) {
+  constructor(map: ScreenMap, area: Area) {
     this.map = map;
     this.area = area;
     this.el = box(area.x, area.y, area.width, area.height);
@@ -136,12 +135,14 @@ class Region {
 
     try {
       if (play.clipId === TEST_PATTERN) {
-        layer.append(testPattern(this.map));
+        const pattern = testPattern(this.map);
+        pattern.style.left = `${-this.area.x}px`;
+        pattern.style.top = `${-this.area.y}px`;
+        layer.append(pattern);
       } else {
         const clip = await getClip(play.clipId);
         if (!clip) throw new Error("File non presente su questo computer");
-        const native = clip.width === this.map.width && this.area.width === this.map.width;
-        const media = createMedia(clip, play, native);
+        const media = createMedia(clip, play);
         this.releases.set(layer, media.release);
         layer.append(media.el);
         await media.ready;
@@ -192,9 +193,10 @@ export class Stage {
     this.root = box(0, 0, map.width, map.height);
     this.root.style.transformOrigin = "0 0";
 
-    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height });
+    const area = usedArea(map);
+    this.base = new Region(map, area);
     // Nero pieno fuori dagli schermi, qualunque cosa contenga il file.
-    const path = map.screens.map((s) => `M${s.x} ${s.y}h${s.width}v${s.height}h${-s.width}z`).join("");
+    const path = map.screens.map((s) => `M${s.x - area.x} ${s.y - area.y}h${s.width}v${s.height}h${-s.width}z`).join("");
     this.base.el.style.clipPath = `path("${path}")`;
 
     this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s)]));
@@ -208,13 +210,19 @@ export class Stage {
     window.addEventListener("resize", this.resize);
   }
 
-  /** 1 pixel del canvas = 1 pixel dell'uscita, annullando lo zoom di Windows. */
+  /**
+   * La mappa è in pixel LED. Il canvas si stende su tutto il monitor, anche deformandosi:
+   * è l'opposto di ciò che fa il processore, quindi sui ledwall le proporzioni tornano giuste.
+   */
   private resize = () => {
-    const { width, height } = this.map;
-    const scale = this.fit
-      ? Math.min(window.innerWidth / width, window.innerHeight / height)
-      : 1 / window.devicePixelRatio;
-    this.root.style.transform = scale === 1 ? "none" : `scale(${scale})`;
+    const { innerWidth, innerHeight } = window;
+    if (this.fit) {
+      const area = usedArea(this.map);
+      const scale = Math.min(innerWidth / area.width, innerHeight / area.height);
+      this.root.style.transform = `scale(${scale}) translate(${-area.x}px, ${-area.y}px)`;
+    } else {
+      this.root.style.transform = `scale(${innerWidth / this.map.width}, ${innerHeight / this.map.height})`;
+    }
   };
 
   apply(show: Show) {

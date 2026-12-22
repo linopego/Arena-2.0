@@ -1,4 +1,4 @@
-import type { ScreenMap } from "./map";
+import { usedArea, type ScreenMap } from "./map.ts";
 
 /** Id riservato: manda in onda il pattern di test al posto di un file. */
 export const TEST_PATTERN = "test-pattern";
@@ -20,6 +20,17 @@ export type Show = {
 };
 
 export const EMPTY_SHOW: Show = { base: null, screens: {}, dimmer: 1, blackout: false, fadeMs: 1000 };
+
+/** Propone dove mandare un file nuovo guardando le sue dimensioni e il suo nome. */
+export function suggestTarget(map: ScreenMap, fileName: string, width: number, height: number): string {
+  const sameSize = map.screens.filter((s) => s.width === width && s.height === height);
+  if (sameSize.length === 1) return sameSize[0].name;
+  const words = fileName.toUpperCase().split(/[^A-Z0-9]+/);
+  const named = (sameSize.length ? sameSize : map.screens).find((s) => words.includes(s.name.toUpperCase()));
+  if (named) return named.name;
+  const area = usedArea(map);
+  return area.width === width && area.height === height ? WHOLE : EACH;
+}
 
 export function launch(show: Show, map: ScreenMap, play: Play, target: string): Show {
   if (target === WHOLE) return { ...show, base: play, screens: {} };

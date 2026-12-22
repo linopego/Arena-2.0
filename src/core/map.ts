@@ -32,6 +32,17 @@ export function overlaps(a: Screen, b: Screen): boolean {
   );
 }
 
+export type Area = Omit<Screen, "name">;
+
+/** Rettangolo che contiene tutti gli schermi: il resto del canvas non si vede da nessuna parte. */
+export function usedArea(map: ScreenMap): Area {
+  const x = Math.min(...map.screens.map((s) => s.x));
+  const y = Math.min(...map.screens.map((s) => s.y));
+  const right = Math.max(...map.screens.map((s) => s.x + s.width));
+  const bottom = Math.max(...map.screens.map((s) => s.y + s.height));
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 /** Controlla una mappa letta dalla configurazione ed elenca tutti gli errori trovati. */
 export function parseMap(input: unknown): MapResult {
   if (!isObject(input)) return { ok: false, errors: ["La mappa deve essere un oggetto."] };
