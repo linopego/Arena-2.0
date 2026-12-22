@@ -297,6 +297,10 @@ export function ControlPanel() {
             onLearn={() => selected && setLearning(learning ? null : { clipId: selected.id })}
             onChange={(patch) => selected && change(selected, patch)}
             onDelete={() => selected && remove(selected)}
+            onLightened={async (clip) => {
+              await refresh();
+              refreshClip(clip, false); // se è in onda continua da dov'era, con il file nuovo
+            }}
           />
         </div>
         <Master audio={audio} onTap={() => tap("panel", performance.now())} onTest={toggleTest} />

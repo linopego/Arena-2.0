@@ -8,6 +8,7 @@ import { useSoundCheck } from "@/lib/audio-output";
 import { adjustState } from "@/lib/shared-state";
 import { padLabel } from "@/lib/use-midi";
 import { AdjustPanel } from "./adjust-panel";
+import { Lighten } from "./lighten";
 import { Smoothness } from "./play-time";
 import { TargetPicker } from "./target-picker";
 
@@ -22,8 +23,9 @@ export function Inspector(props: {
   onLearn: () => void;
   onChange: (patch: Partial<Clip>) => void;
   onDelete: () => void;
+  onLightened: (clip: Clip) => Promise<void>;
 }) {
-  const { clip, target, map, learning, onLearn, onChange, onDelete } = props;
+  const { clip, target, map, learning, onLearn, onChange, onDelete, onLightened } = props;
   const soundCheck = useSoundCheck(clip);
   const adjusts = adjustState.use();
   const [adjusting, setAdjusting] = useState(false);
@@ -130,6 +132,7 @@ export function Inspector(props: {
       </div>
       {adjusting && <AdjustPanel key={clip.id} clipId={clip.id} walls={clip.spread && walls.length > 1 ? [] : walls} />}
       {clip.kind === "video" && <Smoothness id={clip.id} />}
+      {clip.kind === "video" && <Lighten clip={clip} onSaved={onLightened} />}
       {soundCheck === "no" && clip.sound && (
         <p className="w-full text-xs text-amber-200">
           In questo file Chrome non trova audio. Se dovrebbe averlo, esportalo di nuovo in MP4 con audio AAC.

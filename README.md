@@ -13,7 +13,7 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 
 **Durata:** ogni video mostra quanto dura e, mentre è in onda, a che punto è arrivato.
 
-**Se un video scatta:** la matita sul video in onda mostra la fluidità reale. Attacca il portatile alla corrente, premi **Spegni anteprima** e, se è uguale su tutta la parete, usa **Unica su tutti i ledwall**. Per i file esterni chiedi MP4 H.264, 1920 di larghezza, 30 fotogrammi al secondo.
+**Se un video scatta:** la matita sul video in onda mostra la fluidità reale. Attacca il portatile alla corrente, premi **Spegni anteprima** e, se è uguale su tutta la parete, usa **Unica su tutti i ledwall**. Se il file è in 4K premi **Alleggerisci**: il sito lo rifà largo 1920 e a 25-30 fotogrammi, tiene l'audio e lo sostituisce. Per i file esterni chiedi MP4 H.264, 1920 di larghezza, 30 fotogrammi al secondo.
 
 **Bank:** doppio clic sul nome per cambiarlo. Trascina una grafica per spostarla, anche sul nome di un altro bank.
 

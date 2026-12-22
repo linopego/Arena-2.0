@@ -176,7 +176,7 @@ export async function fillDurations(clips: Clip[]): Promise<boolean> {
   return missing.length > 0;
 }
 
-async function preview(kind: ClipKind, blob: Blob): Promise<Preview> {
+export async function preview(kind: ClipKind, blob: Blob): Promise<Preview> {
   if (kind === "html") return { thumb: null, width: 0, height: 0 };
   const url = URL.createObjectURL(blob);
   try {

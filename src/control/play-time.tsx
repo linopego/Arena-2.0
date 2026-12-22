@@ -15,7 +15,7 @@ export function Smoothness({ id }: { id: string }) {
   return (
     <p className={`w-full text-xs tabular-nums ${lost > 5 ? "text-amber-200" : "text-neutral-400"}`}>
       Fluidità: {Math.round(position.fps)} fotogrammi al secondo, {lost}% persi.
-      {lost > 5 && " Il file è pesante per questo PC: spegni l'anteprima o fattelo dare in MP4 H.264, 1920 di larghezza, 30 fotogrammi."}
+      {lost > 5 && " Il file è pesante per questo PC: premi Alleggerisci."}
     </p>
   );
 }
