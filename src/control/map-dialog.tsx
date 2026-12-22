@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import defaultMap from "../../config/mappa.json";
 import { parseMap, type ScreenMap } from "@/core/map";
-import { mapState } from "@/lib/shared-state";
+import { mapState, measureState, outputInfo } from "@/lib/shared-state";
 import { Dialog } from "./dialog";
 
 const FIELDS = [
@@ -13,23 +13,47 @@ const FIELDS = [
   ["height", "Alt."],
 ] as const;
 
-export function MapDialog({ onClose }: { onClose: () => void }) {
-  const [draft, setDraft] = useState<ScreenMap>(() => mapState.get());
+export function MapDialog({ outputOpen, onClose }: { outputOpen: boolean; onClose: () => void }) {
+  const measuring = measureState.use();
+  const output = outputInfo.use();
+  const [initial] = useState(() => mapState.get());
+  const [draft, setDraftOnly] = useState<ScreenMap>(() => mapState.get());
   const [errors, setErrors] = useState<string[]>([]);
+
+  // La griglia copre lo show: non deve restare accesa per sbaglio.
+  useEffect(() => () => measureState.set(false), []);
+
+  /** Ogni modifica valida va subito sui ledwall, così si aggiusta guardandoli. */
+  const setDraft = (next: ScreenMap) => {
+    setDraftOnly(next);
+    const result = parseMap(next);
+    setErrors(result.ok ? [] : result.errors);
+    if (result.ok) mapState.set(result.map);
+  };
 
   const setScreen = (index: number, patch: Partial<ScreenMap["screens"][number]>) =>
     setDraft({ ...draft, screens: draft.screens.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
 
-  const save = () => {
-    const result = parseMap(draft);
-    if (!result.ok) return setErrors(result.errors);
-    mapState.set(result.map);
-    onClose();
-  };
-
   return (
     <Dialog title="Mappa degli schermi" onClose={onClose}>
-      <p className="text-sm text-neutral-400">In pixel, dall&apos;angolo in alto a sinistra dell&apos;uscita.</p>
+      <div className="mb-5 flex items-center gap-4 rounded-lg bg-neutral-950 p-4">
+        <p className="mr-auto text-sm">
+          {outputOpen ? (
+            <>
+              Monitor dei ledwall: {output.width}×{output.height}.{" "}
+              {output.full ? "A schermo intero." : <b className="text-amber-300">Non è a schermo intero: le misure sarebbero sbagliate.</b>}
+            </>
+          ) : (
+            "L'uscita è chiusa: premi prima Apri sui ledwall."
+          )}
+        </p>
+        <button className="btn" disabled={!outputOpen} aria-pressed={measuring} onClick={() => measureState.set(!measuring)}>
+          {measuring ? "Spegni la griglia" : "Griglia di misura"}
+        </button>
+      </div>
+      <p className="text-sm text-neutral-400">
+        In pixel, dall&apos;angolo in alto a sinistra del monitor. Le modifiche si vedono subito sui ledwall.
+      </p>
       <div className="mt-4 flex gap-4">
         {(["width", "height"] as const).map((field) => (
           <label key={field} className="text-sm text-neutral-400">
@@ -102,7 +126,7 @@ export function MapDialog({ onClose }: { onClose: () => void }) {
           Aggiungi schermo
         </button>
         <button className="btn mr-auto" onClick={() => setDraft(defaultMap)}>Valori iniziali</button>
-        <button className="btn btn-primary" onClick={save}>Salva</button>
+        <button className="btn" disabled={draft === initial} onClick={() => setDraft(initial)}>Annulla modifiche</button>
       </div>
     </Dialog>
   );

@@ -3,6 +3,22 @@ import { useEffect, useState } from "react";
 /** Finché l'uscita è aperta tiene questo lock: il pannello lo usa per sapere se c'è. */
 export const OUTPUT_LOCK = "regia-output";
 
+/** Messaggio con cui il pannello chiede all'uscita di andare a schermo intero. */
+export const FULLSCREEN_MESSAGE = "regia:fullscreen";
+
+let output: Window | null = null;
+
+/**
+ * Lo schermo intero richiede un clic sulla finestra che lo chiede: qui il clic fatto sul
+ * pannello viene passato all'uscita. Restituisce false se la finestra non è raggiungibile.
+ */
+export function goFullscreen(): boolean {
+  if (!output || output.closed) return false;
+  const options = { targetOrigin: location.origin, delegate: "fullscreen" } as WindowPostMessageOptions;
+  output.postMessage(FULLSCREEN_MESSAGE, options);
+  return true;
+}
+
 type ScreenDetails = { screens: Screen[]; currentScreen: Screen };
 type PlacedScreen = Screen & { availLeft: number; availTop: number };
 
@@ -19,8 +35,8 @@ export async function openOutput(): Promise<string | null> {
       // Permesso negato: la finestra si sposta a mano.
     }
   }
-  const win = window.open("/output", "regia-output", `popup,${place}`);
-  return win ? null : "Il browser ha bloccato la finestra dell'uscita. Premi di nuovo o consenti i popup per questo sito.";
+  output = window.open("/output", "regia-output", `popup,${place}`);
+  return output ? null : "Il browser ha bloccato la finestra dell'uscita. Premi di nuovo o consenti i popup per questo sito.";
 }
 
 export function useOutputOpen(): boolean {

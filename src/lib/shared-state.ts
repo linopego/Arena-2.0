@@ -75,3 +75,11 @@ export const mapState = sharedState<ScreenMap>("regia.map", defaultMap, (raw) =>
   const result = parseMap(raw);
   return result.ok ? result.map : defaultMap;
 });
+
+/** Dimensioni vere della finestra di uscita, scritte dall'uscita stessa. */
+export type OutputInfo = { width: number; height: number; full: boolean };
+const NO_OUTPUT: OutputInfo = { width: 0, height: 0, full: false };
+export const outputInfo = sharedState<OutputInfo>("regia.output", NO_OUTPUT, (raw) => ({ ...NO_OUTPUT, ...(raw as object) }));
+
+/** Mostra sull'uscita la griglia di misura al posto dello show. */
+export const measureState = sharedState("regia.measure", false, (raw) => raw === true);

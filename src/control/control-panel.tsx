@@ -5,8 +5,8 @@ import { freeSlot, move, type Place } from "@/core/banks";
 import { TEST_PATTERN, WHOLE, isOnAir, launch, stopAll, stopClip } from "@/core/show";
 import { addTap, bpmFromTaps } from "@/core/tempo";
 import { deleteClip, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
-import { openOutput, useOutputOpen } from "@/lib/output-window";
-import { banksState, controlPads, mapState, pinState, showState, tempoState, type ControlName } from "@/lib/shared-state";
+import { goFullscreen, openOutput, useOutputOpen } from "@/lib/output-window";
+import { banksState, controlPads, mapState, outputInfo, pinState, showState, tempoState, type ControlName } from "@/lib/shared-state";
 import { useAudioTempo } from "@/lib/use-audio-tempo";
 import { isNote, useMidi } from "@/lib/use-midi";
 import { usePhoneLink, type PhoneCommand } from "@/lib/use-phone-link";
@@ -38,6 +38,7 @@ export function ControlPanel() {
   const tempo = tempoState.use();
   const pin = pinState.use();
   const outputOpen = useOutputOpen();
+  const outputFull = outputInfo.use().full;
   const audio = useAudioTempo();
 
   const [clips, setClips] = useState<Clip[]>([]);
@@ -212,13 +213,14 @@ export function ControlPanel() {
         </button>
         <button className="btn py-2 text-sm" onClick={() => pick(0)}>Aggiungi file</button>
         <button
-          className={`btn py-2 text-sm ${outputOpen ? "text-green-400" : "btn-primary"}`}
+          className={`btn py-2 text-sm ${outputOpen && outputFull ? "text-green-400" : "btn-primary"}`}
           onClick={async () => {
+            if (outputOpen && goFullscreen()) return;
             const problem = await openOutput();
             setMessages(problem ? [problem] : []);
           }}
         >
-          {outputOpen ? "Uscita aperta" : "Apri sui ledwall"}
+          {!outputOpen ? "Apri sui ledwall" : outputFull ? "Uscita aperta" : "Metti a schermo intero"}
         </button>
       </header>
 
@@ -226,6 +228,17 @@ export function ControlPanel() {
         <p className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200">
           Questo è un indirizzo temporaneo: i file caricati qui non li ritrovi nelle prossime versioni. Usa sempre{" "}
           <a className="underline" href={`https://${process.env.STABLE_HOST}`}>{process.env.STABLE_HOST}</a>.
+        </p>
+      )}
+      {outputOpen && !outputFull && (
+        <p role="status" className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200">
+          L&apos;uscita non è a schermo intero, quindi le grafiche sono spostate. Premi Metti a schermo intero, oppure clicca
+          sulla finestra che si vede nei ledwall.
+        </p>
+      )}
+      {!outputOpen && (show.base || Object.keys(show.screens).length > 0) && (
+        <p role="status" className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200">
+          L&apos;uscita è chiusa: quello che vedi è solo l&apos;anteprima. Premi Apri sui ledwall.
         </p>
       )}
       {messages.length > 0 && (
@@ -290,7 +303,7 @@ export function ControlPanel() {
         }}
       />
 
-      {dialog === "map" && <MapDialog onClose={() => setDialog(null)} />}
+      {dialog === "map" && <MapDialog outputOpen={outputOpen} onClose={() => setDialog(null)} />}
       {dialog === "pads" && (
         <PadsDialog
           status={midi.status}

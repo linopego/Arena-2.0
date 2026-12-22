@@ -7,8 +7,8 @@ Sito per mandare loop, immagini e animazioni sui ledwall de La Casa dei Gelsi, a
 Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **Estendi questi schermi**.
 
 1. Apri il sito. Usa sempre lo stesso indirizzo: i file caricati restano legati a quello.
-2. Premi **Apri sui ledwall** e consenti a Chrome di gestire le finestre su più schermi. Poi clicca una volta sulla finestra che si apre, per lo schermo intero.
-3. Premi **Pattern di test**: di ogni schermo devono vedersi nome e bordo sui quattro lati. Se non coincidono, correggi i numeri in **Mappa schermi**.
+2. Premi **Apri sui ledwall** e consenti a Chrome di gestire le finestre su più schermi. Poi premi **Metti a schermo intero**.
+3. Premi **Pattern di test**: di ogni schermo devono vedersi nome e bordo sui quattro lati. Se non coincidono, apri **Mappa schermi**: **Griglia di misura** scrive sui ledwall le coordinate in pixel, da riportare nella tabella. Le modifiche si vedono subito.
 4. Trascina i file nella griglia e premi una grafica per mandarla in onda. Premila di nuovo per toglierla.
 
 **Bank:** doppio clic sul nome per cambiarlo. Trascina una grafica per spostarla, anche sul nome di un altro bank.
