@@ -41,7 +41,7 @@ export function ControlPanel() {
   const tempo = tempoState.use();
   const pin = pinState.use();
   const outputOpen = useOutputOpen();
-  const outputFull = outputInfo.use().full;
+  const { full: outputFull, soundBlocked } = outputInfo.use();
   const audio = useAudioTempo();
   useAutoBank(!outputOpen); // altrimenti ci pensa l'uscita
 
@@ -117,7 +117,7 @@ export function ControlPanel() {
   const change = async (clip: Clip, patch: Partial<Clip>) => {
     const updated = { ...clip, ...patch };
     await save(updated);
-    if (["target", "over", "fit", "beats"].some((name) => name in patch)) refreshClip(updated);
+    if (["target", "over", "sound", "fit", "beats"].some((name) => name in patch)) refreshClip(updated);
   };
 
   const remove = async (clip: Clip) => {
@@ -241,6 +241,11 @@ export function ControlPanel() {
         <p role="status" className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200">
           L&apos;uscita non è a schermo intero, quindi le grafiche sono spostate. Premi Metti a schermo intero, oppure clicca
           sulla finestra che si vede nei ledwall.
+        </p>
+      )}
+      {outputOpen && soundBlocked && (
+        <p role="alert" className="rounded-lg border border-red-700 px-4 py-2 text-sm text-red-200">
+          Chrome sta bloccando l&apos;audio: sposta il mouse sui ledwall e fai un clic, una volta sola.
         </p>
       )}
       {!outputOpen && plays(show).length > 0 && (

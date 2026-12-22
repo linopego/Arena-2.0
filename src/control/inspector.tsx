@@ -64,6 +64,15 @@ export function Inspector(props: {
           </select>
         </label>
       )}
+      {clip.kind !== "image" && (
+        <label className={label}>
+          Audio
+          <select className="field" value={clip.sound === false ? "off" : "on"} onChange={(e) => onChange({ sound: e.target.value === "on" })}>
+            <option value="on">Attivo</option>
+            <option value="off">Muto</option>
+          </select>
+        </label>
+      )}
       {clip.kind === "video" && (
         <label className={label}>
           Velocità

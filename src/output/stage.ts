@@ -2,7 +2,7 @@ import { usedArea, type Area, type ScreenMap } from "@/core/map";
 import { TEST_PATTERN, type Deck, type Play, type Show } from "@/core/show";
 import { loopRate } from "@/core/tempo";
 import { getClip, type Clip } from "@/lib/clips";
-import { tempoState } from "@/lib/shared-state";
+import { showState, tempoState } from "@/lib/shared-state";
 
 const COLORS = ["#ff4d4d", "#3ddc84", "#4da3ff", "#ffc24d", "#c77dff", "#4de1e1"];
 
@@ -35,7 +35,19 @@ function testPattern(map: ScreenMap): HTMLElement {
   return root;
 }
 
-type Media = { el: HTMLElement; ready: Promise<unknown>; start?: () => Promise<void>; release: () => void };
+type Media = {
+  el: HTMLElement;
+  ready: Promise<unknown>;
+  start?: () => Promise<void>;
+  /** Porta l'audio del file a questo livello (0-1) nel tempo della dissolvenza. */
+  level?: (value: number, ms: number) => void;
+  release: () => void;
+};
+
+/** Volume generale e, se Chrome lo blocca finché non si clicca sulla finestra, stato del blocco. */
+export type Sound = { volume: () => number; blocked: (value: boolean) => void };
+
+const FADE_STEP = 40; // ms
 
 const waitUntil = (at: number) => new Promise((r) => setTimeout(r, Math.max(0, at - Date.now())));
 
@@ -47,12 +59,14 @@ const loaded = (el: HTMLElement, name: string) =>
     el.addEventListener("error", () => reject(new Error("File non riproducibile")), { once: true });
   });
 
-function createMedia(clip: Clip, play: Play): Media {
+/** `sound` manca nelle anteprime, che sono sempre mute. */
+function createMedia(clip: Clip, play: Play, sound?: Sound): Media {
   const style = `display:block;border:0;width:100%;height:100%;object-fit:${play.canvas ? "fill" : clip.fit}`;
 
   if (clip.kind === "html") {
     const el = document.createElement("iframe");
     el.setAttribute("sandbox", "allow-scripts");
+    if (sound && clip.sound) el.allow = "autoplay";
     el.style.cssText = style;
     // Senza questo il browser mette un fondo bianco dietro la pagina e copre il loop sotto.
     if (clip.over) el.style.colorScheme = "normal";
@@ -84,8 +98,45 @@ function createMedia(clip: Clip, play: Play): Media {
     el.playbackRate = loopRate(tempoState.get(), clip.beats, el.duration, el.currentTime, Date.now());
   };
   let timer = 0;
+  let level = 0;
+  let fading = 0;
+  const audible = !!sound && clip.sound;
+  const setVolume = () => {
+    if (audible) el.volume = level * sound.volume();
+  };
+  const unsubscribe = audible ? showState.subscribe(setVolume) : () => {};
+  /** Dopo il primo clic sulla finestra Chrome lascia suonare tutto. */
+  const unlock = () => {
+    el.muted = false;
+    el.play().then(() => sound?.blocked(false), () => {});
+  };
+  const stopWaiting = () => {
+    window.removeEventListener("pointerdown", unlock);
+    window.removeEventListener("keydown", unlock);
+  };
+  const playSound = async () => {
+    el.muted = false;
+    try {
+      await el.play();
+      if (el.volume > 0) sound?.blocked(false);
+    } catch (error) {
+      // AbortError: fermato mentre partiva, ci pensa l'evento "pause".
+      if ((error as Error).name !== "NotAllowedError") return;
+      // Meglio il video muto che niente, finché non si clicca.
+      el.muted = true;
+      sound?.blocked(true);
+      window.addEventListener("pointerdown", unlock, { once: true });
+      window.addEventListener("keydown", unlock, { once: true });
+      await el.play();
+    }
+  };
+  // Chrome può fermare il video quando il volume sale da zero, e Windows con i tasti multimediali.
+  const keepPlaying = () => {
+    playSound().catch((error) => console.error("Video fermo", error));
+  };
+  if (audible) el.addEventListener("pause", keepPlaying);
   const ready = loaded(el, "loadeddata");
-  const start = () => {
+  const start = async () => {
     // Dopo una ricarica il loop riprende dal punto in cui sarebbe arrivato.
     const elapsed = (Date.now() - play.startedAt) / 1000;
     if (elapsed > 3 && Number.isFinite(el.duration)) el.currentTime = elapsed % el.duration;
@@ -93,15 +144,33 @@ function createMedia(clip: Clip, play: Play): Media {
       followTempo();
       timer = window.setInterval(followTempo, SYNC_EVERY);
     }
-    return el.play();
+    setVolume();
+    return audible ? playSound() : el.play();
   };
   el.src = url;
   return {
     el,
     ready,
     start,
+    level(value, ms) {
+      clearInterval(fading);
+      const from = level;
+      const began = performance.now();
+      const step = () => {
+        const progress = ms > 0 ? Math.min(1, (performance.now() - began) / ms) : 1;
+        level = from + (value - from) * progress;
+        setVolume();
+        if (progress === 1) clearInterval(fading);
+      };
+      fading = window.setInterval(step, FADE_STEP);
+      step();
+    },
     release() {
       clearInterval(timer);
+      clearInterval(fading);
+      unsubscribe();
+      stopWaiting();
+      el.removeEventListener("pause", keepPlaying);
       el.pause();
       el.removeAttribute("src");
       el.load();
@@ -123,18 +192,26 @@ class Region {
   /** Contenuto davvero visibile: diverso da `wanted` finché si carica o si aspetta il battito. */
   private shown: string | null = null;
   private leaving = 0;
-  private releases = new Map<Element, () => void>();
+  private media = new Map<Element, Media>();
+  private sound?: Sound;
+  /** Falso se la stessa grafica suona già in un'altra zona: si sentirebbe l'eco. */
+  private loud = true;
 
-  constructor(map: ScreenMap, area: Area, clear: boolean, frame: Area = { ...area, x: 0, y: 0 }) {
+  constructor(map: ScreenMap, area: Area, clear: boolean, sound?: Sound, frame: Area = { ...area, x: 0, y: 0 }) {
     this.map = map;
     this.area = area;
     this.frame = frame;
     this.clear = clear;
+    this.sound = sound;
     this.el = box(area.x, area.y, area.width, area.height);
   }
 
-  show(play: Play | null, fadeMs: number, at: number) {
+  show(play: Play | null, fadeMs: number, at: number, loud: boolean) {
     const key = play?.key ?? null;
+    if (loud !== this.loud) {
+      this.loud = loud;
+      if (key === this.shown) this.media.get(this.el.lastElementChild!)?.level?.(loud ? 1 : 0, fadeMs);
+    }
     if (key === this.wanted) return;
     this.wanted = key;
     clearTimeout(this.leaving);
@@ -151,21 +228,20 @@ class Region {
     // Va nel documento prima di caricare: un iframe staccato non parte.
     this.el.append(layer);
 
-    let start: Media["start"];
+    let media: Media | null = null;
     try {
       if (play.clipId === TEST_PATTERN) {
         layer.append(testPattern(this.map));
       } else {
         const clip = await getClip(play.clipId);
         if (!clip) throw new Error("File non presente su questo computer");
-        const media = createMedia(clip, play);
-        this.releases.set(layer, media.release);
+        media = createMedia(clip, play, this.sound);
+        this.media.set(layer, media);
         const { x, y, width, height } = play.canvas ? { ...this.area, x: 0, y: 0 } : this.frame;
         const holder = box(x, y, width, height);
         holder.append(media.el);
         layer.append(holder);
         await media.ready;
-        start = media.start;
       }
     } catch (error) {
       this.remove(layer); // resta in onda quello che c'era
@@ -177,7 +253,10 @@ class Region {
     if (this.wanted !== play.key) return this.remove(layer);
     this.shown = play.key;
     // Su un video il primo fotogramma è già pronto: se non parte resta comunque quello.
-    start?.().catch((error) => console.error("Video non avviato", error));
+    media?.start?.().catch((error) => console.error("Video non avviato", error));
+
+    this.mute(fadeMs, layer);
+    media?.level?.(this.loud ? 1 : 0, fadeMs);
 
     // Un livello trasparente non copre quello di prima, che quindi esce da solo.
     if (this.clear) this.fadeOut(fadeMs, layer);
@@ -187,7 +266,12 @@ class Region {
 
   private leave(fadeMs: number) {
     this.shown = null;
+    this.mute(fadeMs);
     this.fadeOut(fadeMs);
+  }
+
+  private mute(fadeMs: number, except?: Element) {
+    for (const [layer, media] of this.media) if (layer !== except) media.level?.(0, fadeMs);
   }
 
   private fadeOut(fadeMs: number, before: Element | null = null) {
@@ -201,8 +285,8 @@ class Region {
   }
 
   private remove(layer: Element) {
-    this.releases.get(layer)?.();
-    this.releases.delete(layer);
+    this.media.get(layer)?.release();
+    this.media.delete(layer);
     layer.remove();
   }
 
@@ -219,18 +303,23 @@ class Layer {
   private base: Region;
   private screens: Map<string, Region>;
 
-  constructor(map: ScreenMap, clear: boolean) {
-    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height }, clear, usedArea(map));
+  constructor(map: ScreenMap, clear: boolean, sound?: Sound) {
+    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height }, clear, sound, usedArea(map));
     // Nero pieno fuori dagli schermi, qualunque cosa contenga il file.
     const path = map.screens.map((s) => `M${s.x} ${s.y}h${s.width}v${s.height}h${-s.width}z`).join("");
     this.base.el.style.clipPath = `path("${path}")`;
-    this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s, clear)]));
+    this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s, clear, sound)]));
     this.els = [this.base, ...this.screens.values()].map((r) => r.el);
   }
 
   apply(deck: Deck, fadeMs: number, at: number) {
-    this.base.show(deck.base, fadeMs, at);
-    for (const [name, region] of this.screens) region.show(deck.screens[name] ?? null, fadeMs, at);
+    this.base.show(deck.base, fadeMs, at, true);
+    const sounding = new Set<string>();
+    for (const [name, region] of this.screens) {
+      const play = deck.screens[name] ?? null;
+      region.show(play, fadeMs, at, !play || !sounding.has(play.key));
+      if (play) sounding.add(play.key);
+    }
   }
 
   destroy() {
@@ -247,14 +336,14 @@ export class Stage {
   private over: Layer;
   private shade: HTMLDivElement;
 
-  constructor(host: HTMLElement, map: ScreenMap, fit: boolean) {
+  constructor(host: HTMLElement, map: ScreenMap, fit: boolean, sound?: Sound) {
     this.map = map;
     this.fit = fit;
     this.root = box(0, 0, map.width, map.height);
     this.root.style.transformOrigin = "0 0";
 
-    this.main = new Layer(map, false);
-    this.over = new Layer(map, true);
+    this.main = new Layer(map, false, sound);
+    this.over = new Layer(map, true, sound);
 
     this.shade = box(0, 0, map.width, map.height);
     this.shade.style.background = "#000";

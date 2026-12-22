@@ -102,6 +102,6 @@ test("la prova va in onda senza far ripartire ciò che c'era già", () => {
 });
 
 test("uno show salvato prima dei due livelli si rilegge", () => {
-  const { over, at, quantize, ...old } = launch(EMPTY_SHOW, map, play("a"), WHOLE);
-  assert.deepEqual(parseShow(old), { ...old, over: EMPTY_SHOW.over, at: 0, quantize: 0 });
+  const { over, at, quantize, volume, ...old } = launch(EMPTY_SHOW, map, play("a"), WHOLE);
+  assert.deepEqual(parseShow(old), { ...old, over: EMPTY_SHOW.over, at: 0, quantize: 0, volume: 1 });
 });

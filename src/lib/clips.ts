@@ -18,6 +18,8 @@ export type Clip = {
   /** Sul livello trasparente, sopra i loop. */
   over: boolean;
   fit: "cover" | "contain";
+  /** Se il file ha un audio, si sente. */
+  sound: boolean;
   /** Battiti che il loop deve durare; 0 = velocità originale. */
   beats: number;
   /** Pad MIDI o tasto che lo lancia quando il suo bank è aperto. */
@@ -58,7 +60,9 @@ export const deleteClip = (id: string) => run("readwrite", (s) => s.delete(id));
 export async function listClips(): Promise<Clip[]> {
   const clips = (await run<Clip[]>("readonly", (s) => s.getAll())).sort((a, b) => a.addedAt - b.addedAt);
   for (const clip of clips) {
-    clip.over ??= false; // file caricati prima che esistesse il secondo livello
+    // File caricati prima che esistessero il secondo livello e l'audio.
+    clip.over ??= false;
+    clip.sound ??= true;
     // File caricati prima che esistessero i bank.
     if (clip.slot === undefined) {
       Object.assign(clip, { beats: 0, pad: null, bank: 0, slot: freeSlot(clips, 0) });
@@ -94,6 +98,7 @@ export function parseClip({ meta, blob }: Entry): Clip {
     target: typeof m.target === "string" ? m.target : EACH,
     over: m.over === true,
     fit: m.fit === "contain" ? "contain" : "cover",
+    sound: m.sound !== false,
     beats: count(m.beats),
     pad: typeof m.pad === "string" ? m.pad : null,
     bank: count(m.bank),
@@ -184,6 +189,7 @@ export async function importFile(file: File, map: ScreenMap, place: Place): Prom
       target: suggestTarget(map, { name: file.name, kind, ...info }),
       over: kind === "image" && /logo/i.test(file.name),
       fit: kind === "image" ? "contain" : "cover",
+      sound: true,
       beats: 0,
       pad: null,
       ...place,

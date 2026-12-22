@@ -53,6 +53,19 @@ export function Master({ audio, onTap, onTest }: {
         <span className="w-10 text-right tabular-nums">{Math.round(show.dimmer * 100)}%</span>
       </label>
 
+      <label className="flex items-center gap-3 text-sm">
+        Volume
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round(show.volume * 100)}
+          onChange={(e) => showState.set({ ...show, volume: Number(e.target.value) / 100 })}
+          className="h-7 min-w-0 flex-1 accent-red-500"
+        />
+        <span className="w-10 text-right tabular-nums">{Math.round(show.volume * 100)}%</span>
+      </label>
+
       <div className="flex items-stretch gap-3">
         <label className="flex flex-1 items-center gap-2 rounded-lg bg-black px-3">
           <BeatLight tempo={tempo} />

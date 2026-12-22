@@ -26,6 +26,8 @@ export type Show = Deck & {
   at: number;
   dimmer: number;
   blackout: boolean;
+  /** Volume dei file, da 0 a 1. */
+  volume: number;
   fadeMs: number;
   /** I lanci aspettano il prossimo multiplo di questi battiti; 0 = subito. */
   quantize: number;
@@ -38,6 +40,7 @@ export const EMPTY_SHOW: Show = {
   at: 0,
   dimmer: 1,
   blackout: false,
+  volume: 1,
   fadeMs: 1000,
   quantize: 0,
 };
@@ -138,6 +141,7 @@ export function parseShow(input: unknown): Show {
     at: clamp(s.at, 0, Number.MAX_SAFE_INTEGER, 0),
     dimmer: clamp(s.dimmer, 0, 1, EMPTY_SHOW.dimmer),
     blackout: s.blackout === true,
+    volume: clamp(s.volume, 0, 1, EMPTY_SHOW.volume),
     fadeMs: clamp(s.fadeMs, 0, 10_000, EMPTY_SHOW.fadeMs),
     quantize: clamp(s.quantize, 0, 64, 0),
   };

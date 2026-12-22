@@ -24,6 +24,12 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 
 Al caricamento l'app propone la destinazione da proporzioni e nome del file (`natale_DX.mp4`).
 
+## Audio
+
+I video suonano dall'uscita audio del PC scelta in Windows. **Volume** regola tutto; per zittire un solo file: matita, **Audio: Muto**. Una grafica ripetuta sui tre ledwall suona una volta sola. Le anteprime sono mute. **Blackout** spegne le immagini, non il suono. Il volume non agisce sulle pagine HTML.
+
+Se Chrome blocca il suono, il pannello lo dice: basta un clic sulla finestra dei ledwall.
+
 ## Logo sopra il loop
 
 Nella matita, **Livello: Sopra (logo)**. La grafica sta sopra il loop, che continua sotto anche quando lo cambi. Serve il fondo trasparente: PNG, SVG o pagina HTML senza sfondo. Le immagini con "logo" nel nome ci vanno da sole.
@@ -72,7 +78,7 @@ Il PIN sta in `telecomando-pin.txt`, accanto al programma: per cambiarlo modific
 
 ## File accettati
 
-- Video MP4 (H.264) o WebM, riprodotti in loop e senza audio
+- Video MP4 (H.264) o WebM, riprodotti in loop con il loro audio
 - Immagini PNG, JPG, SVG, GIF, WebP
 - Animazioni HTML in un unico file. Se caricano risorse da internet, quelle richiedono la rete.
 

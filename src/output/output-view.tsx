@@ -22,7 +22,10 @@ export function OutputView() {
   useAutoBank(!preview);
 
   useEffect(() => {
-    const stage = new Stage(host.current!, map, isPreview());
+    const stage = new Stage(host.current!, map, isPreview(), isPreview() ? undefined : {
+      volume: () => showState.get().volume,
+      blocked: (soundBlocked) => outputInfo.set({ ...outputInfo.get(), soundBlocked }),
+    });
     const cue = param("cue");
     const apply = () =>
       stage.apply(cue ? { ...(cueState.get().show ?? showState.get()), dimmer: 1, blackout: false } : showState.get());
@@ -57,10 +60,12 @@ export function OutputView() {
       !!document.fullscreenElement || (window.innerWidth >= screen.width && window.innerHeight >= screen.height);
     const report = () =>
       outputInfo.set({
+        ...outputInfo.get(),
         width: Math.round(window.innerWidth * window.devicePixelRatio),
         height: Math.round(window.innerHeight * window.devicePixelRatio),
         full: isFull(),
       });
+    outputInfo.set({ ...outputInfo.get(), soundBlocked: false });
     report();
     window.addEventListener("resize", report, { signal });
     document.addEventListener("fullscreenchange", report, { signal });
