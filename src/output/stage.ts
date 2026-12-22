@@ -1,5 +1,5 @@
 import { usedArea, type Area, type ScreenMap } from "@/core/map";
-import { TEST_PATTERN, type Play, type Show } from "@/core/show";
+import { TEST_PATTERN, type Deck, type Play, type Show } from "@/core/show";
 import { loopRate } from "@/core/tempo";
 import { getClip, type Clip } from "@/lib/clips";
 import { tempoState } from "@/lib/shared-state";
@@ -35,7 +35,9 @@ function testPattern(map: ScreenMap): HTMLElement {
   return root;
 }
 
-type Media = { el: HTMLElement; ready: Promise<unknown>; release: () => void };
+type Media = { el: HTMLElement; ready: Promise<unknown>; start?: () => Promise<void>; release: () => void };
+
+const waitUntil = (at: number) => new Promise((r) => setTimeout(r, Math.max(0, at - Date.now())));
 
 const SYNC_EVERY = 100; // ms
 
@@ -52,6 +54,8 @@ function createMedia(clip: Clip, play: Play): Media {
     const el = document.createElement("iframe");
     el.setAttribute("sandbox", "allow-scripts");
     el.style.cssText = style;
+    // Senza questo il browser mette un fondo bianco dietro la pagina e copre il loop sotto.
+    if (clip.over) el.style.colorScheme = "normal";
     const ready = clip.blob.text().then((html) => {
       const done = loaded(el, "load");
       el.srcdoc = html;
@@ -80,7 +84,8 @@ function createMedia(clip: Clip, play: Play): Media {
     el.playbackRate = loopRate(tempoState.get(), clip.beats, el.duration, el.currentTime, Date.now());
   };
   let timer = 0;
-  const ready = loaded(el, "loadeddata").then(() => {
+  const ready = loaded(el, "loadeddata");
+  const start = () => {
     // Dopo una ricarica il loop riprende dal punto in cui sarebbe arrivato.
     const elapsed = (Date.now() - play.startedAt) / 1000;
     if (elapsed > 3 && Number.isFinite(el.duration)) el.currentTime = elapsed % el.duration;
@@ -89,11 +94,12 @@ function createMedia(clip: Clip, play: Play): Media {
       timer = window.setInterval(followTempo, SYNC_EVERY);
     }
     return el.play();
-  });
+  };
   el.src = url;
   return {
     el,
     ready,
+    start,
     release() {
       clearInterval(timer);
       el.pause();
@@ -111,31 +117,41 @@ class Region {
   private area: Area;
   /** Parte della zona riempita dai contenuti, quando non è tutta. */
   private frame: Area;
+  /** Livello dei loghi: senza fondo nero. */
+  private clear: boolean;
   private wanted: string | null = null;
+  /** Contenuto davvero visibile: diverso da `wanted` finché si carica o si aspetta il battito. */
+  private shown: string | null = null;
+  private leaving = 0;
   private releases = new Map<Element, () => void>();
 
-  constructor(map: ScreenMap, area: Area, frame: Area = { ...area, x: 0, y: 0 }) {
+  constructor(map: ScreenMap, area: Area, clear: boolean, frame: Area = { ...area, x: 0, y: 0 }) {
     this.map = map;
     this.area = area;
     this.frame = frame;
+    this.clear = clear;
     this.el = box(area.x, area.y, area.width, area.height);
   }
 
-  show(play: Play | null, fadeMs: number) {
+  show(play: Play | null, fadeMs: number, at: number) {
     const key = play?.key ?? null;
     if (key === this.wanted) return;
     this.wanted = key;
+    clearTimeout(this.leaving);
+    if (key === this.shown) return; // annullato un cambio non ancora partito
     if (play) this.enter(play, fadeMs).catch((error) => console.error("Contenuto non mostrato", error));
+    else if (at > Date.now()) this.leaving = window.setTimeout(() => this.leave(fadeMs), at - Date.now());
     else this.leave(fadeMs);
   }
 
   private async enter(play: Play, fadeMs: number) {
     const layer = box(0, 0, this.area.width, this.area.height);
-    layer.style.background = "#000";
+    if (!this.clear) layer.style.background = "#000";
     layer.style.opacity = "0";
     // Va nel documento prima di caricare: un iframe staccato non parte.
     this.el.append(layer);
 
+    let start: Media["start"];
     try {
       if (play.clipId === TEST_PATTERN) {
         layer.append(testPattern(this.map));
@@ -149,21 +165,34 @@ class Region {
         holder.append(media.el);
         layer.append(holder);
         await media.ready;
+        start = media.start;
       }
     } catch (error) {
       this.remove(layer); // resta in onda quello che c'era
       throw error;
     }
 
+    await waitUntil(play.startedAt);
     // Nel frattempo è stato lanciato altro.
     if (this.wanted !== play.key) return this.remove(layer);
+    this.shown = play.key;
+    // Su un video il primo fotogramma è già pronto: se non parte resta comunque quello.
+    start?.().catch((error) => console.error("Video non avviato", error));
 
+    // Un livello trasparente non copre quello di prima, che quindi esce da solo.
+    if (this.clear) this.fadeOut(fadeMs, layer);
     await layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs, fill: "forwards" }).finished;
     while (layer.previousElementSibling) this.remove(layer.previousElementSibling);
   }
 
   private leave(fadeMs: number) {
-    for (const layer of [...this.el.children]) {
+    this.shown = null;
+    this.fadeOut(fadeMs);
+  }
+
+  private fadeOut(fadeMs: number, before: Element | null = null) {
+    const layers = [...this.el.children];
+    for (const layer of before ? layers.slice(0, layers.indexOf(before)) : layers) {
       const opacity = getComputedStyle(layer).opacity;
       layer
         .animate([{ opacity }, { opacity: 0 }], { duration: fadeMs, fill: "forwards" })
@@ -178,7 +207,35 @@ class Region {
   }
 
   destroy() {
+    this.wanted = null;
+    clearTimeout(this.leaving);
     [...this.el.children].forEach((layer) => this.remove(layer));
+  }
+}
+
+/** Un livello completo: una zona su tutta l'uscita e, sopra, una per ogni schermo. */
+class Layer {
+  readonly els: HTMLElement[];
+  private base: Region;
+  private screens: Map<string, Region>;
+
+  constructor(map: ScreenMap, clear: boolean) {
+    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height }, clear, usedArea(map));
+    // Nero pieno fuori dagli schermi, qualunque cosa contenga il file.
+    const path = map.screens.map((s) => `M${s.x} ${s.y}h${s.width}v${s.height}h${-s.width}z`).join("");
+    this.base.el.style.clipPath = `path("${path}")`;
+    this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s, clear)]));
+    this.els = [this.base, ...this.screens.values()].map((r) => r.el);
+  }
+
+  apply(deck: Deck, fadeMs: number, at: number) {
+    this.base.show(deck.base, fadeMs, at);
+    for (const [name, region] of this.screens) region.show(deck.screens[name] ?? null, fadeMs, at);
+  }
+
+  destroy() {
+    this.base.destroy();
+    this.screens.forEach((r) => r.destroy());
   }
 }
 
@@ -186,8 +243,8 @@ export class Stage {
   private map: ScreenMap;
   private fit: boolean;
   private root: HTMLDivElement;
-  private base: Region;
-  private screens: Map<string, Region>;
+  private main: Layer;
+  private over: Layer;
   private shade: HTMLDivElement;
 
   constructor(host: HTMLElement, map: ScreenMap, fit: boolean) {
@@ -196,17 +253,13 @@ export class Stage {
     this.root = box(0, 0, map.width, map.height);
     this.root.style.transformOrigin = "0 0";
 
-    this.base = new Region(map, { x: 0, y: 0, width: map.width, height: map.height }, usedArea(map));
-    // Nero pieno fuori dagli schermi, qualunque cosa contenga il file.
-    const path = map.screens.map((s) => `M${s.x} ${s.y}h${s.width}v${s.height}h${-s.width}z`).join("");
-    this.base.el.style.clipPath = `path("${path}")`;
-
-    this.screens = new Map(map.screens.map((s) => [s.name, new Region(map, s)]));
+    this.main = new Layer(map, false);
+    this.over = new Layer(map, true);
 
     this.shade = box(0, 0, map.width, map.height);
     this.shade.style.background = "#000";
 
-    this.root.append(this.base.el, ...[...this.screens.values()].map((r) => r.el), this.shade);
+    this.root.append(...this.main.els, ...this.over.els, this.shade);
     host.append(this.root);
     this.resize();
     window.addEventListener("resize", this.resize);
@@ -228,16 +281,16 @@ export class Stage {
   };
 
   apply(show: Show) {
-    this.base.show(show.base, show.fadeMs);
-    for (const [name, region] of this.screens) region.show(show.screens[name] ?? null, show.fadeMs);
+    this.main.apply(show, show.fadeMs, show.at);
+    this.over.apply(show.over, show.fadeMs, show.at);
     this.shade.style.transition = show.blackout ? "opacity 200ms" : "opacity 100ms";
     this.shade.style.opacity = String(show.blackout ? 1 : 1 - show.dimmer);
   }
 
   destroy() {
     window.removeEventListener("resize", this.resize);
-    this.base.destroy();
-    this.screens.forEach((r) => r.destroy());
+    this.main.destroy();
+    this.over.destroy();
     this.root.remove();
   }
 }

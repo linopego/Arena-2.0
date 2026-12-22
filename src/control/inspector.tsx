@@ -3,7 +3,7 @@
 import type { ScreenMap } from "@/core/map";
 import { CANVAS, EACH, WHOLE } from "@/core/show";
 import type { Clip } from "@/lib/clips";
-import { padLabel, type MidiStatus } from "@/lib/use-midi";
+import { padLabel } from "@/lib/use-midi";
 import { targetLabel } from "./target-icon";
 
 const label = "flex min-w-0 flex-1 basis-32 flex-col gap-1 text-xs text-neutral-400";
@@ -11,17 +11,16 @@ const label = "flex min-w-0 flex-1 basis-32 flex-col gap-1 text-xs text-neutral-
 export function Inspector(props: {
   clip: Clip | null;
   map: ScreenMap;
-  midi: MidiStatus;
   learning: boolean;
   onLearn: () => void;
   onChange: (patch: Partial<Clip>) => void;
   onDelete: () => void;
 }) {
-  const { clip, map, midi, learning, onLearn, onChange, onDelete } = props;
+  const { clip, map, learning, onLearn, onChange, onDelete } = props;
   if (!clip) {
     return (
       <section aria-label="Grafica selezionata" className="panel flex min-h-20 items-center px-4 text-sm text-neutral-400">
-        Premi una grafica per mandarla in onda, la sua matita per cambiarne nome, posizione e pad.
+        Premi una grafica per mandarla in onda, la sua matita per cambiarne nome, posizione, livello e pad o tasto.
       </section>
     );
   }
@@ -49,6 +48,13 @@ export function Inspector(props: {
           ))}
         </select>
       </label>
+      <label className={label}>
+        Livello
+        <select className="field" value={clip.over ? "over" : "main"} onChange={(e) => onChange({ over: e.target.value === "over" })}>
+          <option value="main">Sfondo</option>
+          <option value="over">Sopra (logo)</option>
+        </select>
+      </label>
       {clip.kind !== "html" && clip.target !== CANVAS && (
         <label className={label}>
           Adattamento
@@ -71,15 +77,20 @@ export function Inspector(props: {
       )}
       <div className="flex items-center gap-2">
         <button className="btn" onClick={onLearn}>
-          {learning ? "Premi un pad" : clip.pad ? padLabel(clip.pad) : "Assegna pad"}
+          {learning ? "Premi un pad o un tasto" : clip.pad ? padLabel(clip.pad) : "Assegna pad o tasto"}
         </button>
-        {clip.pad && !learning && midi === "on" && (
+        {clip.pad && !learning && (
           <button className="px-1 text-sm text-neutral-400 hover:text-white" onClick={() => onChange({ pad: null })}>
-            Togli pad
+            Togli
           </button>
         )}
         <button className="px-2 py-2.5 text-sm text-red-400 hover:text-red-300" onClick={onDelete}>Elimina</button>
       </div>
+      {clip.over && (
+        <p className="w-full text-xs text-neutral-400">
+          Sta sopra il loop se ha il fondo trasparente: PNG, SVG o pagina HTML senza sfondo. Un MP4 o un JPG lo copre.
+        </p>
+      )}
     </section>
   );
 }

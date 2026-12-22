@@ -1,14 +1,16 @@
 import { useSyncExternalStore } from "react";
 import defaultMap from "../../config/mappa.json";
 import { parseMap, type ScreenMap } from "@/core/map";
+import { DEFAULT_AUTO, parseAuto } from "@/core/auto";
 import { DEFAULT_BANKS, parseBanks } from "@/core/banks";
 import { EMPTY_SHOW, parseShow, type Show } from "@/core/show";
 import { DEFAULT_TEMPO, parseTempo } from "@/core/tempo";
 
-/** Comandi del pannello che si possono assegnare a un pad o a un cursore MIDI. */
+/** Comandi del pannello che si possono assegnare a un pad, a un tasto o a un cursore MIDI. */
 export const CONTROL_NAMES = {
   blackout: "Blackout",
   tap: "Tap tempo",
+  send: "Manda in onda la prova",
   stop: "Togli tutto",
   previousBank: "Bank precedente",
   nextBank: "Bank successivo",
@@ -51,18 +53,32 @@ function sharedState<T>(key: string, fallback: T, parse: (raw: unknown) => T) {
     };
   };
 
+  const set = (value: T) => {
+    localStorage.setItem(key, JSON.stringify(value));
+    listeners.forEach((l) => l());
+  };
+
   return {
     get,
     subscribe,
-    set(value: T) {
-      localStorage.setItem(key, JSON.stringify(value));
-      listeners.forEach((l) => l());
-    },
+    set,
+    /** Scrive un valore di provenienza esterna, dopo averlo controllato. */
+    restore: (raw: unknown) => set(parse(raw)),
     use: () => useSyncExternalStore(subscribe, get, () => fallback),
   };
 }
 
 export const showState = sharedState<Show>("regia.show", EMPTY_SHOW, parseShow);
+/** Prova: `show` è vuoto finché non si tocca nulla, e allora la prova segue ciò che è in onda. */
+export type Cue = { on: boolean; show: Show | null };
+export const cueState = sharedState<Cue>("regia.cue", { on: false, show: null }, (raw) => {
+  const { on, show } = (raw ?? {}) as Partial<Cue>;
+  return { on: on === true, show: on === true && show ? parseShow(show) : null };
+});
+
+export const autoState = sharedState("regia.auto", DEFAULT_AUTO, parseAuto);
+/** Quando è stata fatta l'ultima copia di sicurezza; 0 = mai. */
+export const backupState = sharedState("regia.backup", 0, (raw) => (Number.isFinite(raw) ? (raw as number) : 0));
 export const tempoState = sharedState("regia.tempo", DEFAULT_TEMPO, parseTempo);
 export const banksState = sharedState("regia.banks", DEFAULT_BANKS, parseBanks);
 export const controlPads = sharedState<ControlPads>("regia.pads", {}, (raw) => {

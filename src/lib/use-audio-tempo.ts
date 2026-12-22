@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { estimateTempo, onsets } from "@/core/beat-detector";
-import { clampBpm } from "@/core/tempo";
+import { clampBpm, keepBar } from "@/core/tempo";
 import { tempoState } from "./shared-state";
 
 const HOP = 512;
@@ -78,13 +78,16 @@ export function useAudioTempo() {
           const agrees = Math.abs(found.bpm - previous) / found.bpm < 0.02;
           previous = found.bpm;
           if (!agrees) return;
-          const old = tempoState.get().bpm;
+          const tempo = tempoState.get();
+          const old = tempo.bpm;
           const close = Math.abs(old - found.bpm) / found.bpm < 0.015;
           const age = context.currentTime - endTime;
-          tempoState.set({
+          const now = Date.now();
+          const next = {
             bpm: clampBpm(close ? old * 0.7 + found.bpm * 0.3 : found.bpm),
-            beatAt: Date.now() - (found.sinceBeat + age) * 1000,
-          });
+            beatAt: now - (found.sinceBeat + age) * 1000,
+          };
+          tempoState.set(keepBar(tempo, next, now));
         }, 1000);
 
         stopRef.current = () => {

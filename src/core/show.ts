@@ -16,17 +16,31 @@ export type Play = {
   canvas?: boolean;
 };
 
-export type Show = {
-  /** Contenuto disteso su tutta l'uscita. */
-  base: Play | null;
-  /** Contenuti dei singoli schermi, sopra la base. */
-  screens: Record<string, Play>;
+/** Contenuti di un livello: uno steso su tutta l'uscita, più quelli dei singoli schermi sopra di lui. */
+export type Deck = { base: Play | null; screens: Record<string, Play> };
+
+export type Show = Deck & {
+  /** Secondo livello, trasparente, per i loghi sopra i loop. */
+  over: Deck;
+  /** Istante in cui vale l'ultimo cambio: serve a entrare e uscire insieme sul battito. */
+  at: number;
   dimmer: number;
   blackout: boolean;
   fadeMs: number;
+  /** I lanci aspettano il prossimo multiplo di questi battiti; 0 = subito. */
+  quantize: number;
 };
 
-export const EMPTY_SHOW: Show = { base: null, screens: {}, dimmer: 1, blackout: false, fadeMs: 1000 };
+const EMPTY_DECK: Deck = { base: null, screens: {} };
+export const EMPTY_SHOW: Show = {
+  ...EMPTY_DECK,
+  over: EMPTY_DECK,
+  at: 0,
+  dimmer: 1,
+  blackout: false,
+  fadeMs: 1000,
+  quantize: 0,
+};
 
 const sameShape = (a: { width: number; height: number }, b: { width: number; height: number }) =>
   Math.abs((a.width * b.height) / (a.height * b.width) - 1) < 0.02;
@@ -52,29 +66,52 @@ export function suggestTarget(
   return file.kind === "image" ? EACH : WHOLE;
 }
 
-export function launch(show: Show, map: ScreenMap, play: Play, target: string): Show {
+function place(deck: Deck, map: ScreenMap, play: Play, target: string): Deck {
   if (target === WHOLE || target === CANVAS) {
-    return { ...show, base: { ...play, canvas: target === CANVAS }, screens: {} };
+    return { base: { ...play, canvas: target === CANVAS }, screens: {} };
   }
   if (map.screens.some((s) => s.name === target)) {
-    return { ...show, screens: { ...show.screens, [target]: play } };
+    return { base: deck.base, screens: { ...deck.screens, [target]: play } };
   }
   // EACH, oppure uno schermo che non esiste più nella mappa.
-  return { ...show, base: null, screens: Object.fromEntries(map.screens.map((s) => [s.name, play])) };
+  return { base: null, screens: Object.fromEntries(map.screens.map((s) => [s.name, play])) };
 }
 
-export function stopClip(show: Show, clipId: string): Show {
-  return {
-    ...show,
-    base: show.base?.clipId === clipId ? null : show.base,
-    screens: Object.fromEntries(Object.entries(show.screens).filter(([, p]) => p.clipId !== clipId)),
-  };
+export function launch(show: Show, map: ScreenMap, play: Play, target: string, over = false): Show {
+  const at = play.startedAt;
+  if (over) return { ...show, over: place(show.over, map, play, target), at };
+  return { ...show, ...place(show, map, play, target), at };
 }
 
-export const stopAll = (show: Show): Show => ({ ...show, base: null, screens: {} });
+const without = (deck: Deck, clipId: string): Deck => ({
+  base: deck.base?.clipId === clipId ? null : deck.base,
+  screens: Object.fromEntries(Object.entries(deck.screens).filter(([, p]) => p.clipId !== clipId)),
+});
 
-export const isOnAir = (show: Show, clipId: string): boolean =>
-  show.base?.clipId === clipId || Object.values(show.screens).some((p) => p.clipId === clipId);
+export const stopClip = (show: Show, clipId: string): Show => ({
+  ...show,
+  ...without(show, clipId),
+  over: without(show.over, clipId),
+  at: 0,
+});
+
+export const stopAll = (show: Show): Show => ({ ...show, ...EMPTY_DECK, over: EMPTY_DECK, at: 0 });
+
+export const plays = (show: Show): Play[] =>
+  [show, show.over].flatMap((deck) => [...(deck.base ? [deck.base] : []), ...Object.values(deck.screens)]);
+
+export const isOnAir = (show: Show, clipId: string): boolean => plays(show).some((p) => p.clipId === clipId);
+
+/** Manda in onda quanto preparato in prova. Ciò che era già in onda continua senza ripartire. */
+export function commit(live: Show, cue: Show, at: number): Show {
+  const running = new Map(plays(live).map((p) => [p.key, p]));
+  const start = (p: Play): Play => running.get(p.key) ?? { ...p, startedAt: at };
+  const deck = (d: Deck): Deck => ({
+    base: d.base && start(d.base),
+    screens: Object.fromEntries(Object.entries(d.screens).map(([name, p]) => [name, start(p)])),
+  });
+  return { ...live, ...deck(cue), over: deck(cue.over), at };
+}
 
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
@@ -84,14 +121,24 @@ const isPlay = (v: unknown): v is Play => {
   return typeof p?.key === "string" && typeof p.clipId === "string" && typeof p.startedAt === "number";
 };
 
+function parseDeck(input: unknown): Deck {
+  const d = (typeof input === "object" && input !== null ? input : {}) as Partial<Deck>;
+  return {
+    base: isPlay(d.base) ? d.base : null,
+    screens: Object.fromEntries(Object.entries(d.screens ?? {}).filter(([, p]) => isPlay(p))),
+  };
+}
+
 /** Rilegge lo stato salvato scartando ciò che non è valido. */
 export function parseShow(input: unknown): Show {
   const s = (typeof input === "object" && input !== null ? input : {}) as Partial<Show>;
   return {
-    base: isPlay(s.base) ? s.base : null,
-    screens: Object.fromEntries(Object.entries(s.screens ?? {}).filter(([, p]) => isPlay(p))),
+    ...parseDeck(s),
+    over: parseDeck(s.over),
+    at: clamp(s.at, 0, Number.MAX_SAFE_INTEGER, 0),
     dimmer: clamp(s.dimmer, 0, 1, EMPTY_SHOW.dimmer),
     blackout: s.blackout === true,
     fadeMs: clamp(s.fadeMs, 0, 10_000, EMPTY_SHOW.fadeMs),
+    quantize: clamp(s.quantize, 0, 64, 0),
   };
 }

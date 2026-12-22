@@ -21,7 +21,7 @@ export function PadsDialog(props: {
   const pads = controlPads.use();
 
   return (
-    <Dialog title="Pad e controller" onClose={onClose}>
+    <Dialog title="Pad e tasti" onClose={onClose}>
       {status === "on" ? (
         <p>{devices.length ? `Collegato: ${devices.join(", ")}` : "Nessun controller trovato: collega il Panda MINI via USB."}</p>
       ) : (
@@ -32,8 +32,8 @@ export function PadsDialog(props: {
       )}
 
       <p className="mt-5 text-sm text-neutral-400">
-        Per dare un pad a una grafica, premi la sua matita e poi Assegna pad. Lo stesso pad può lanciare una grafica
-        diversa in ogni bank. Qui assegni i comandi generali.
+        Per dare un pad o un tasto del computer a una grafica, premi la sua matita e poi Assegna pad o tasto. Lo stesso
+        può lanciare una grafica diversa in ogni bank. Qui assegni i comandi generali.
       </p>
       <ul className="mt-3 divide-y divide-neutral-800">
         {(Object.keys(CONTROL_NAMES) as ControlName[]).map((name) => {
@@ -52,8 +52,8 @@ export function PadsDialog(props: {
                   </button>
                 </>
               )}
-              <button className="btn" disabled={status !== "on"} onClick={() => onLearn(learning === name ? null : name)}>
-                {learning === name ? (name === "dimmer" ? "Muovi un cursore" : "Premi un pad") : "Assegna"}
+              <button className="btn" disabled={name === "dimmer" && status !== "on"} onClick={() => onLearn(learning === name ? null : name)}>
+                {learning === name ? (name === "dimmer" ? "Muovi un cursore" : "Premi un pad o un tasto") : "Assegna"}
               </button>
             </li>
           );

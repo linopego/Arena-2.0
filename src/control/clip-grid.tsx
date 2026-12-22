@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { COLUMNS, freeSlot, slotCount, type Place } from "@/core/banks";
 import type { ScreenMap } from "@/core/map";
-import { isOnAir, type Show } from "@/core/show";
+import { isOnAir, plays, type Show } from "@/core/show";
 import type { Clip } from "@/lib/clips";
 import { banksState } from "@/lib/shared-state";
 import { padLabel } from "@/lib/use-midi";
+import { AutoBank } from "./auto-bank";
 import { TargetIcon } from "./target-icon";
 
 const DRAG_TYPE = "application/x-regia-clip";
@@ -15,6 +16,8 @@ export function ClipGrid(props: {
   clips: Clip[];
   map: ScreenMap;
   show: Show;
+  /** Prova in preparazione, se c'è. */
+  cue: Show | null;
   selectedId: string | null;
   onToggle: (clip: Clip) => void;
   onSelect: (id: string) => void;
@@ -22,10 +25,20 @@ export function ClipGrid(props: {
   onFiles: (files: File[], slot: number) => void;
   onPick: (slot: number) => void;
 }) {
-  const { clips, map, show, selectedId, onToggle, onSelect, onMove, onFiles, onPick } = props;
+  const { clips, map, show, cue, selectedId, onToggle, onSelect, onMove, onFiles, onPick } = props;
   const banks = banksState.use();
   const [renaming, setRenaming] = useState<number | null>(null);
   const [over, setOver] = useState<string | null>(null);
+
+  // Ridisegna quando parte ciò che aspettava il battito.
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const wait = show.at - Date.now();
+    if (wait <= 0) return;
+    const timer = setTimeout(() => redraw((n) => n + 1), wait + 20);
+    return () => clearTimeout(timer);
+  }, [show.at]);
+  const waiting = new Set(plays(show).filter((p) => p.startedAt > Date.now()).map((p) => p.clipId));
 
   const bank = banks.current;
   const bySlot = new Map(clips.filter((c) => c.bank === bank).map((c) => [c.slot, c]));
@@ -52,7 +65,8 @@ export function ClipGrid(props: {
 
   return (
     <section aria-label="Grafiche" className="flex min-h-60 flex-1 flex-col">
-      <div className="flex items-end gap-1 overflow-x-auto" role="tablist">
+      <div className="flex items-end gap-4">
+      <div className="flex min-w-0 items-end gap-1 overflow-x-auto" role="tablist">
         {banks.names.map((name, i) =>
           renaming === i ? (
             <input
@@ -99,6 +113,8 @@ export function ClipGrid(props: {
           Nuovo bank
         </button>
       </div>
+      <AutoBank />
+      </div>
 
       <ul
         className="grid flex-1 content-start gap-2 overflow-y-auto rounded-b-xl rounded-tr-xl bg-neutral-900 p-3"
@@ -128,6 +144,8 @@ export function ClipGrid(props: {
           }
 
           const onAir = isOnAir(show, clip.id);
+          const cued = !!cue && isOnAir(cue, clip.id);
+          const badge = waiting.has(clip.id) ? "In attesa" : cued && !onAir ? "In prova" : null;
           return (
             <li
               key={slot}
@@ -135,7 +153,7 @@ export function ClipGrid(props: {
               draggable
               onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, clip.id)}
               className={`relative rounded-lg border-2 ${
-                onAir ? "border-red-500 bg-red-950" : selectedId === clip.id ? "border-sky-500 bg-neutral-800" : "border-transparent bg-neutral-800"
+                cued ? `border-amber-500 ${onAir ? "bg-red-950" : "bg-neutral-800"}` : onAir ? "border-red-500 bg-red-950" : selectedId === clip.id ? "border-sky-500 bg-neutral-800" : "border-transparent bg-neutral-800"
               } ${target}`}
             >
               <button
@@ -151,12 +169,18 @@ export function ClipGrid(props: {
                 )}
                 <span className="flex items-center gap-1.5 px-2 py-1.5 text-neutral-400">
                   <span className="mr-auto truncate text-xs text-neutral-100">{clip.name}</span>
+                  {clip.over && <span className="text-[10px]">Sopra</span>}
                   <TargetIcon map={map} target={clip.target} />
                 </span>
               </button>
               {clip.pad && (
                 <span className="pointer-events-none absolute left-1 top-1 rounded bg-black/80 px-1.5 py-0.5 text-[11px] text-neutral-200">
                   {padLabel(clip.pad)}
+                </span>
+              )}
+              {badge && (
+                <span className={`pointer-events-none absolute left-1 top-10 rounded px-1.5 py-0.5 text-[11px] font-medium ${badge === "In attesa" ? "animate-pulse bg-red-600 text-white" : "bg-amber-500 text-black"}`}>
+                  {badge}
                 </span>
               )}
               <button

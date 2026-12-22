@@ -10,6 +10,7 @@ export const DEFAULT_TEMPO: Tempo = { bpm: 120, beatAt: 0 };
 
 const TAP_PAUSE = 2000; // oltre questa pausa si ricomincia a contare
 const MAX_TAPS = 12;
+const BAR = 4;
 
 export const clampBpm = (bpm: number) =>
   Math.round(Math.min(MAX_BPM, Math.max(MIN_BPM, bpm)) * 10) / 10;
@@ -17,7 +18,8 @@ export const clampBpm = (bpm: number) =>
 export function addTap(taps: number[], at: number): number[] {
   const last = taps.at(-1);
   if (last === undefined || at <= last || at - last > TAP_PAUSE) return [at];
-  return [...taps, at].slice(-MAX_TAPS);
+  // Si scarta una battuta intera, così il primo tocco rimasto cade sempre sull'uno.
+  return [...(taps.length >= MAX_TAPS ? taps.slice(BAR) : taps), at];
 }
 
 /** Servono almeno tre tocchi: due soli possono essere un errore. */
@@ -28,8 +30,27 @@ export function bpmFromTaps(taps: number[]): number | null {
 
 const fraction = (n: number) => n - Math.floor(n);
 
+/** Tempo dopo un tocco avvenuto adesso: il primo della serie è l'uno della battuta. */
+export function tempoFromTaps(taps: number[], old: Tempo, now: number): Tempo {
+  const bpm = bpmFromTaps(taps) ?? old.bpm;
+  return { bpm, beatAt: now - (((taps.length - 1) % BAR) * 60_000) / bpm };
+}
+
 /** Posizione nel battito corrente, da 0 (inizio) a 1. */
 export const beatPhase = (tempo: Tempo, now: number) => fraction(((now - tempo.beatAt) * tempo.bpm) / 60_000);
+
+/** Prossimo istante che cade su un multiplo di `beats` battiti. */
+export function nextBeat(tempo: Tempo, beats: number, now: number): number {
+  const step = (beats * 60_000) / tempo.bpm;
+  return tempo.beatAt + (Math.floor((now - tempo.beatAt) / step + 1e-6) + 1) * step;
+}
+
+/** Corregge il tempo senza perdere il conto della battuta: l'uno resta dov'era. */
+export function keepBar(old: Tempo, next: Tempo, now: number): Tempo {
+  const position = (t: Tempo) => fraction(((now - t.beatAt) * t.bpm) / 60_000 / BAR) * BAR;
+  const shift = Math.round(position(next) - position(old));
+  return { ...next, beatAt: next.beatAt + (shift * 60_000) / next.bpm };
+}
 
 /**
  * Velocità con cui riprodurre un loop perché duri `beats` battiti. Se il loop è avanti

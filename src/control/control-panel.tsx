@@ -2,29 +2,30 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { freeSlot, move, type Place } from "@/core/banks";
-import { usedArea } from "@/core/map";
-import { TEST_PATTERN, WHOLE, isOnAir, launch, stopAll, stopClip } from "@/core/show";
-import { addTap, bpmFromTaps } from "@/core/tempo";
+import { isOnAir, plays } from "@/core/show";
+import { addTap, tempoFromTaps } from "@/core/tempo";
+import { clearAll, dropClips, refreshClip, sendCue, toggleCue, toggleLive, toggleTest } from "@/lib/actions";
 import { deleteClip, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
 import { goFullscreen, openOutput, useOutputOpen } from "@/lib/output-window";
-import { banksState, controlPads, mapState, outputInfo, pinState, showState, tempoState, type ControlName } from "@/lib/shared-state";
+import { banksState, controlPads, cueState, mapState, outputInfo, pinState, showState, tempoState, type ControlName } from "@/lib/shared-state";
 import { useAudioTempo } from "@/lib/use-audio-tempo";
-import { isNote, useMidi } from "@/lib/use-midi";
+import { useAutoBank } from "@/lib/use-auto-bank";
+import { useKeyboard } from "@/lib/use-keyboard";
+import { isSlider, useMidi } from "@/lib/use-midi";
 import { usePhoneLink, type PhoneCommand } from "@/lib/use-phone-link";
+import { BackupDialog } from "./backup-dialog";
 import { ClipGrid } from "./clip-grid";
 import { Inspector } from "./inspector";
 import { MapDialog } from "./map-dialog";
 import { Master } from "./master";
 import { PadsDialog } from "./pads-dialog";
 import { PhoneDialog } from "./phone-dialog";
+import { Previews } from "./previews";
 
 type Learning = { clipId: string } | { control: ControlName } | null;
 
-function toggle(clipId: string, target: string) {
-  const show = showState.get();
-  const play = { key: crypto.randomUUID(), clipId, startedAt: Date.now() };
-  showState.set(isOnAir(show, clipId) ? stopClip(show, clipId) : launch(show, mapState.get(), play, target));
-}
+/** Mouse, pad e tasti agiscono sulla prova quando è attiva. */
+const toggle = (clip: Clip) => (cueState.get().on ? toggleCue(clip) : toggleLive(clip));
 
 function changeBank(step: number) {
   const banks = banksState.get();
@@ -34,6 +35,7 @@ function changeBank(step: number) {
 
 export function ControlPanel() {
   const show = showState.use();
+  const cue = cueState.use();
   const map = mapState.use();
   const banks = banksState.use();
   const tempo = tempoState.use();
@@ -41,11 +43,12 @@ export function ControlPanel() {
   const outputOpen = useOutputOpen();
   const outputFull = outputInfo.use().full;
   const audio = useAudioTempo();
+  useAutoBank(!outputOpen); // altrimenti ci pensa l'uscita
 
   const [clips, setClips] = useState<Clip[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [learning, setLearning] = useState<Learning>(null);
-  const [dialog, setDialog] = useState<"map" | "pads" | "phone" | null>(null);
+  const [dialog, setDialog] = useState<"map" | "pads" | "phone" | "backup" | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [importing, setImporting] = useState(0);
   const [wrongHost, setWrongHost] = useState(false);
@@ -108,24 +111,18 @@ export function ControlPanel() {
   const tap = (source: "panel" | "phone", at: number) => {
     audio.stop(); // chi batte a mano ha la precedenza sull'ascolto
     taps.current[source] = addTap(taps.current[source], at);
-    const bpm = bpmFromTaps(taps.current[source]) ?? tempoState.get().bpm;
-    tempoState.set({ bpm, beatAt: Date.now() });
+    tempoState.set(tempoFromTaps(taps.current[source], tempoState.get(), Date.now()));
   };
 
   const change = async (clip: Clip, patch: Partial<Clip>) => {
     const updated = { ...clip, ...patch };
     await save(updated);
-    const now = showState.get();
-    const playing = now.base?.clipId === clip.id ? now.base : Object.values(now.screens).find((p) => p.clipId === clip.id);
-    if (playing && ("target" in patch || "fit" in patch || "beats" in patch)) {
-      // Già in onda: la modifica si vede subito, senza ricominciare il loop.
-      showState.set(launch(stopClip(now, clip.id), map, { ...playing, key: crypto.randomUUID() }, updated.target));
-    }
+    if (["target", "over", "fit", "beats"].some((name) => name in patch)) refreshClip(updated);
   };
 
   const remove = async (clip: Clip) => {
     if (!confirm(`Eliminare "${clip.name}" da questo computer?`)) return;
-    showState.set(stopClip(showState.get(), clip.id));
+    dropClips((id) => id === clip.id);
     setSelectedId(null);
     await deleteClip(clip.id);
     await refresh();
@@ -133,8 +130,8 @@ export function ControlPanel() {
 
   const learn = (key: string) => {
     if (!learning) return;
-    const wantsNote = "clipId" in learning || learning.control !== "dimmer";
-    if (isNote(key) !== wantsNote) return;
+    const wantsSlider = "control" in learning && learning.control === "dimmer";
+    if (isSlider(key) !== wantsSlider) return;
     setLearning(null);
     // Un pad fa una cosa sola: si libera da chi l'aveva prima.
     const controls = Object.fromEntries(Object.entries(controlPads.get()).filter(([, pad]) => pad !== key));
@@ -150,30 +147,39 @@ export function ControlPanel() {
     }
   };
 
-  const midi = useMidi((key, value) => {
-    if (learning) return learn(key);
+  /** Pad, cursori e tasti passano tutti da qui. Restituisce true se l'ingresso è assegnato a qualcosa. */
+  const onInput = (key: string, value: number): boolean => {
+    if (learning) {
+      learn(key);
+      return true;
+    }
     const now = showState.get();
     const control = Object.entries(controlPads.get()).find(([, pad]) => pad === key)?.[0] as ControlName | undefined;
     if (control === "dimmer") showState.set({ ...now, dimmer: value });
     if (control === "blackout") showState.set({ ...now, blackout: !now.blackout });
-    if (control === "stop") showState.set(stopAll(now));
+    if (control === "stop") clearAll();
     if (control === "tap") tap("panel", performance.now());
+    if (control === "send") sendCue();
     if (control === "previousBank") changeBank(-1);
     if (control === "nextBank") changeBank(1);
-    if (control) return;
+    if (control) return true;
     const clip = clips.find((c) => c.pad === key && c.bank === banksState.get().current);
-    if (clip) toggle(clip.id, clip.target);
-  });
+    if (clip) toggle(clip);
+    return !!clip;
+  };
+  const midi = useMidi(onInput);
+  // Con una finestra di dialogo aperta i tasti servono solo ad assegnare.
+  useKeyboard((key) => (dialog && !learning ? false : onInput(key, 1)));
 
   const onPhone = (command: PhoneCommand) => {
     const now = showState.get();
     if (command.k === "blackout") showState.set({ ...now, blackout: command.on });
     if (command.k === "dimmer") showState.set({ ...now, dimmer: command.value });
-    if (command.k === "stop") showState.set(stopAll(now));
+    if (command.k === "stop") clearAll();
     if (command.k === "tap") tap("phone", command.at);
     if (command.k === "toggle") {
       const clip = clips.find((c) => c.id === command.id);
-      if (clip) toggle(clip.id, clip.target);
+      if (clip) toggleLive(clip); // chi è in sala col telefono vuole vedere subito il risultato
     }
   };
 
@@ -193,12 +199,7 @@ export function ControlPanel() {
     onPhone,
   );
 
-  const area = usedArea(map);
   const selected = clips.find((c) => c.id === selectedId) ?? null;
-  const startLearning = (next: Learning) => {
-    if (midi.status !== "on") midi.connect();
-    setLearning(next);
-  };
   const pick = (slot: number) => {
     pickSlot.current = slot;
     picker.current?.click();
@@ -211,11 +212,12 @@ export function ControlPanel() {
         {importing > 0 && <span role="status" className="mr-2 text-sm text-neutral-400">Caricamento, ne mancano {importing}</span>}
         <button className="btn py-2 text-sm" onClick={() => setDialog("map")}>Mappa schermi</button>
         <button className="btn py-2 text-sm" onClick={() => setDialog("pads")}>
-          {midi.status === "on" && midi.devices.length ? `Pad: ${midi.devices[0]}` : "Pad"}
+          {midi.status === "on" && midi.devices.length ? `Pad: ${midi.devices[0]}` : "Pad e tasti"}
         </button>
         <button className="btn py-2 text-sm" onClick={() => setDialog("phone")}>
           {phone.status === "on" ? `Telefono: ${phone.phones ? "collegato" : "pronto"}` : "Telefono"}
         </button>
+        <button className="btn py-2 text-sm" onClick={() => setDialog("backup")}>Copia di sicurezza</button>
         <button className="btn py-2 text-sm" onClick={() => pick(0)}>Aggiungi file</button>
         <button
           className={`btn py-2 text-sm ${outputOpen && outputFull ? "text-green-400" : "btn-primary"}`}
@@ -241,7 +243,7 @@ export function ControlPanel() {
           sulla finestra che si vede nei ledwall.
         </p>
       )}
-      {!outputOpen && (show.base || Object.keys(show.screens).length > 0) && (
+      {!outputOpen && plays(show).length > 0 && (
         <p role="status" className="rounded-lg border border-amber-700 px-4 py-2 text-sm text-amber-200">
           L&apos;uscita è chiusa: quello che vedi è solo l&apos;anteprima. Premi Apri sui ledwall.
         </p>
@@ -259,34 +261,26 @@ export function ControlPanel() {
 
       <div className="flex gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="panel flex flex-1 items-center justify-center p-2">
-            <iframe
-              src="/output?fit=1"
-              title="Anteprima dell'uscita"
-              tabIndex={-1}
-              className="pointer-events-none max-h-[34vh] w-full bg-black"
-              style={{ aspectRatio: `${area.width} / ${area.height}` }}
-            />
-          </div>
+          <Previews map={map} />
           <Inspector
             clip={selected}
             map={map}
-            midi={midi.status}
             learning={!!learning && "clipId" in learning && learning.clipId === selectedId}
-            onLearn={() => selected && startLearning(learning ? null : { clipId: selected.id })}
+            onLearn={() => selected && setLearning(learning ? null : { clipId: selected.id })}
             onChange={(patch) => selected && change(selected, patch)}
             onDelete={() => selected && remove(selected)}
           />
         </div>
-        <Master audio={audio} onTap={() => tap("panel", performance.now())} onTest={() => toggle(TEST_PATTERN, WHOLE)} />
+        <Master audio={audio} onTap={() => tap("panel", performance.now())} onTest={toggleTest} />
       </div>
 
       <ClipGrid
         clips={clips}
         map={map}
         show={show}
+        cue={cue.show}
         selectedId={selectedId}
-        onToggle={(clip) => toggle(clip.id, clip.target)}
+        onToggle={toggle}
         onSelect={(id) => {
           setSelectedId(id === selectedId ? null : id);
           setLearning(null);
@@ -322,6 +316,7 @@ export function ControlPanel() {
           }}
         />
       )}
+      {dialog === "backup" && <BackupDialog count={clips.length} onRestored={refresh} onClose={() => setDialog(null)} />}
       {dialog === "phone" && (
         <PhoneDialog status={phone.status} phones={phone.phones} addresses={phone.addresses} onClose={() => setDialog(null)} />
       )}

@@ -2,12 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type MidiStatus = "off" | "on" | "denied" | "unsupported";
 
-/** "n9:36" = nota 36 sul canale 10; "c0:7" = cursore 7 sul canale 1. */
-export const isNote = (key: string) => key.startsWith("n");
+/** "n9:36" = nota 36 sul canale 10; "c0:7" = cursore 7 sul canale 1; "k:A" = tasto A del computer. */
+export const isSlider = (key: string) => key.startsWith("c");
+
+const KEY_NAMES: Record<string, string> = {
+  " ": "Spazio",
+  Enter: "Invio",
+  Backspace: "Cancella",
+  Delete: "Canc",
+  ArrowUp: "Freccia su",
+  ArrowDown: "Freccia giù",
+  ArrowLeft: "Freccia sinistra",
+  ArrowRight: "Freccia destra",
+};
 
 export function padLabel(key: string): string {
+  if (key.startsWith("k:")) return `Tasto ${KEY_NAMES[key.slice(2)] ?? key.slice(2)}`;
   const [channel, number] = key.slice(1).split(":");
-  return `${isNote(key) ? "Pad" : "Cursore"} ${number}${channel === "9" ? "" : ` (can. ${Number(channel) + 1})`}`;
+  return `${isSlider(key) ? "Cursore" : "Pad"} ${number}${channel === "9" ? "" : ` (can. ${Number(channel) + 1})`}`;
 }
 
 /** Riceve note e cursori da tutti i controller MIDI collegati. `value` va da 0 a 1. */

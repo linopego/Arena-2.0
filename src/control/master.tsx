@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { TEST_PATTERN, isOnAir, stopAll } from "@/core/show";
+import { TEST_PATTERN, isOnAir } from "@/core/show";
 import { clampBpm, type Tempo } from "@/core/tempo";
+import { clearAll } from "@/lib/actions";
 import { showState, tempoState } from "@/lib/shared-state";
 import type { useAudioTempo } from "@/lib/use-audio-tempo";
 
@@ -105,8 +106,17 @@ export function Master({ audio, onTap, onTest }: {
         </select>
       </label>
 
+      <label className="flex items-center gap-3 text-sm">
+        Lancio
+        <select className="field flex-1" value={show.quantize} onChange={(e) => showState.set({ ...show, quantize: Number(e.target.value) })}>
+          <option value={0}>Subito</option>
+          <option value={1}>Sul prossimo battito</option>
+          <option value={4}>Sulla prossima battuta (4 battiti)</option>
+        </select>
+      </label>
+
       <div className="mt-auto flex gap-2 text-sm">
-        <button className="btn flex-1" onClick={() => showState.set(stopAll(show))}>Togli tutto</button>
+        <button className="btn flex-1" onClick={clearAll}>Togli tutto</button>
         <button className={`btn flex-1 ${testing ? "border-red-500" : ""}`} aria-pressed={testing} onClick={onTest}>
           Pattern di test
         </button>

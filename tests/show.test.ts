@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CANVAS, EACH, EMPTY_SHOW, WHOLE, isOnAir, launch, parseShow, stopAll, stopClip, suggestTarget } from "../src/core/show.ts";
+import { CANVAS, EACH, EMPTY_SHOW, WHOLE, commit, isOnAir, launch, parseShow, stopAll, stopClip, suggestTarget } from "../src/core/show.ts";
 
 const screen = (name: string, x: number) => ({ name, x, y: 0, width: 100, height: 100 });
 const map = { name: "Test", width: 200, height: 100, screens: [screen("SX", 0), screen("DX", 100)] };
@@ -78,4 +78,30 @@ test("la destinazione decide se il file copre il monitor o solo i ledwall", () =
   const onMonitor = launch(EMPTY_SHOW, map, play("a"), CANVAS);
   assert.equal(onMonitor.base?.canvas, true);
   assert.equal(launch(EMPTY_SHOW, map, onMonitor.base!, WHOLE).base?.canvas, false);
+});
+
+test("il logo sopra non tocca il loop, e il loop non tocca il logo", () => {
+  let show = launch(EMPTY_SHOW, map, play("loop"), WHOLE);
+  show = launch(show, map, play("logo"), EACH, true);
+  assert.equal(show.base?.clipId, "loop");
+  assert.equal(show.over.screens.DX.clipId, "logo");
+  show = launch(show, map, play("altro"), WHOLE);
+  assert.ok(isOnAir(show, "logo") && isOnAir(show, "altro") && !isOnAir(show, "loop"));
+  assert.equal(isOnAir(stopClip(show, "logo"), "logo"), false);
+  assert.equal(isOnAir(stopAll(show), "logo"), false);
+});
+
+test("la prova va in onda senza far ripartire ciò che c'era già", () => {
+  const live = { ...launch(EMPTY_SHOW, map, play("a"), "SX"), dimmer: 0.5 };
+  const cue = launch({ ...live, dimmer: 1 }, map, play("b"), "DX");
+  const result = commit(live, cue, 5000);
+  assert.equal(result.screens.SX.startedAt, 1);
+  assert.equal(result.screens.DX.startedAt, 5000);
+  assert.equal(result.dimmer, 0.5); // la luminosità resta quella in sala
+  assert.equal(result.at, 5000);
+});
+
+test("uno show salvato prima dei due livelli si rilegge", () => {
+  const { over, at, quantize, ...old } = launch(EMPTY_SHOW, map, play("a"), WHOLE);
+  assert.deepEqual(parseShow(old), { ...old, over: EMPTY_SHOW.over, at: 0, quantize: 0 });
 });

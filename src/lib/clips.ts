@@ -1,6 +1,7 @@
 import { freeSlot, type Place } from "@/core/banks";
 import type { ScreenMap } from "@/core/map";
-import { suggestTarget } from "@/core/show";
+import type { Entry } from "@/core/backup";
+import { EACH, suggestTarget } from "@/core/show";
 
 export type ClipKind = "video" | "image" | "html";
 
@@ -14,10 +15,12 @@ export type Clip = {
   width: number;
   height: number;
   target: string;
+  /** Sul livello trasparente, sopra i loop. */
+  over: boolean;
   fit: "cover" | "contain";
   /** Battiti che il loop deve durare; 0 = velocità originale. */
   beats: number;
-  /** Pad MIDI che lo lancia quando il suo bank è aperto. */
+  /** Pad MIDI o tasto che lo lancia quando il suo bank è aperto. */
   pad: string | null;
   bank: number;
   slot: number;
@@ -55,6 +58,7 @@ export const deleteClip = (id: string) => run("readwrite", (s) => s.delete(id));
 export async function listClips(): Promise<Clip[]> {
   const clips = (await run<Clip[]>("readonly", (s) => s.getAll())).sort((a, b) => a.addedAt - b.addedAt);
   for (const clip of clips) {
+    clip.over ??= false; // file caricati prima che esistesse il secondo livello
     // File caricati prima che esistessero i bank.
     if (clip.slot === undefined) {
       Object.assign(clip, { beats: 0, pad: null, bank: 0, slot: freeSlot(clips, 0) });
@@ -62,6 +66,40 @@ export async function listClips(): Promise<Clip[]> {
     }
   }
   return clips;
+}
+
+/** Sostituisce tutti i file in un'unica operazione: o riesce per intero o non cambia nulla. */
+export const replaceClips = (clips: Clip[]) =>
+  run("readwrite", (store) => {
+    const cleared = store.clear();
+    for (const clip of clips) store.put(clip);
+    return cleared;
+  });
+
+/** Rilegge una grafica da una copia di sicurezza, scartando i valori non validi. */
+export function parseClip({ meta, blob }: Entry): Clip {
+  const m = meta as Partial<Clip>;
+  if (typeof m.id !== "string" || !["video", "image", "html"].includes(m.kind!)) {
+    throw new Error("La copia contiene una grafica non valida: non ho cambiato nulla.");
+  }
+  const count = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 ? (n as number) : 0);
+  return {
+    id: m.id,
+    name: String(m.name ?? "Senza nome"),
+    kind: m.kind!,
+    blob,
+    thumb: typeof m.thumb === "string" && m.thumb.startsWith("data:image/") ? m.thumb : null,
+    width: count(m.width),
+    height: count(m.height),
+    target: typeof m.target === "string" ? m.target : EACH,
+    over: m.over === true,
+    fit: m.fit === "contain" ? "contain" : "cover",
+    beats: count(m.beats),
+    pad: typeof m.pad === "string" ? m.pad : null,
+    bank: count(m.bank),
+    slot: count(m.slot),
+    addedAt: count(m.addedAt),
+  };
 }
 
 function kindOf(file: File): ClipKind | null {
@@ -144,6 +182,7 @@ export async function importFile(file: File, map: ScreenMap, place: Place): Prom
       blob: file,
       ...info,
       target: suggestTarget(map, { name: file.name, kind, ...info }),
+      over: kind === "image" && /logo/i.test(file.name),
       fit: kind === "image" ? "contain" : "cover",
       beats: 0,
       pad: null,

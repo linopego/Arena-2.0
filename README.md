@@ -13,7 +13,7 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 
 **Bank:** doppio clic sul nome per cambiarlo. Trascina una grafica per spostarla, anche sul nome di un altro bank.
 
-**Matita su una grafica:** nome, ledwall su cui va, adattamento, velocità e pad.
+**Matita su una grafica:** nome, ledwall su cui va, livello, adattamento, velocità, pad o tasto.
 
 ## Dove va una grafica
 
@@ -24,9 +24,27 @@ Serve Chrome sul PC regia, con il monitor dei ledwall impostato in Windows su **
 
 Al caricamento l'app propone la destinazione da proporzioni e nome del file (`natale_DX.mp4`).
 
+## Logo sopra il loop
+
+Nella matita, **Livello: Sopra (logo)**. La grafica sta sopra il loop, che continua sotto anche quando lo cambi. Serve il fondo trasparente: PNG, SVG o pagina HTML senza sfondo. Le immagini con "logo" nel nome ci vanno da sole.
+
+## Prova prima di mandare in onda
+
+Con **Prova prima di mandare in onda** le grafiche che premi compaiono solo nel riquadro **In prova**. **Manda in onda** le porta sui ledwall tutte insieme. Vale per mouse, pad e tasti; il telefono, **Togli tutto** e **Blackout** agiscono sempre in sala.
+
+## Cambio automatico
+
+Apri un bank, scegli la durata e premi **Automatico**: le grafiche si alternano in ordine di posto, saltando i loghi. Un lancio a mano resta in onda per la durata scelta, poi il giro riprende. **Togli tutto** lo ferma.
+
+## Copia di sicurezza
+
+**Copia di sicurezza** scarica un file `.regia` con grafiche, bank, pad, tasti e mappa. Caricarlo, anche su un altro PC, sostituisce tutto quello che c'è.
+
 ## Tempo
 
 I BPM si impostano a mano, con **Tap** o con **Ascolta la musica**, che li ricava dall'ingresso audio del PC.
+
+**Lancio** decide quando parte una grafica: subito, sul prossimo battito o sulla prossima battuta. Finché aspetta si legge "In attesa", e premendola di nuovo si annulla. Per far cadere bene la battuta, inizia a premere **Tap** sull'uno.
 
 Un video segue il tempo se in **Velocità** scegli quanti battiti deve durare il loop. Le animazioni HTML possono seguirlo ascoltando questo messaggio:
 
@@ -37,9 +55,9 @@ addEventListener("message", ({ data }) => {
 });
 ```
 
-## Pad (Panda MINI)
+## Pad e tasti
 
-Premi **Pad** e collega il controller. Per dare un pad a una grafica: matita, **Assegna pad**, premi il pad. Lo stesso pad può lanciare una grafica diversa in ogni bank. Se il controller non risponde, chiudi GrandVJ: su Windows spesso lo usa un solo programma alla volta.
+Per il Panda MINI premi **Pad e tasti** e collega il controller. I tasti del computer funzionano subito. Per assegnarli a una grafica: matita, **Assegna pad o tasto**, premi il pad o il tasto. Lo stesso può lanciare una grafica diversa in ogni bank. Se il controller non risponde, chiudi GrandVJ: su Windows spesso lo usa un solo programma alla volta.
 
 ## Telefono
 
@@ -60,7 +78,7 @@ Il PIN sta in `telecomando-pin.txt`, accanto al programma: per cambiarlo modific
 
 ## Da sapere
 
-- I file restano nel browser del PC su cui li carichi: non vanno su internet e non compaiono sugli altri computer. Conserva gli originali. Cancellare i dati del sito in Chrome li elimina.
+- I file restano nel browser del PC su cui li carichi: non vanno su internet e non compaiono sugli altri computer. Cancellare i dati del sito in Chrome li elimina: tieni una copia di sicurezza.
 - Dopo la prima apertura il sito parte anche senza rete.
 - La mappa iniziale è in `config/mappa.json`; quella cambiata dal pannello resta nel browser. Le misure sono in pixel LED, rilevate sul posto il 22/12/2026: il canvas 2048×900 si stende sul monitor (1920 di larghezza) e il processore lo riporta alle proporzioni giuste.
 

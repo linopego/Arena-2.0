@@ -2,11 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FULLSCREEN_MESSAGE, OUTPUT_LOCK } from "@/lib/output-window";
-import { mapState, measureState, outputInfo, showState } from "@/lib/shared-state";
+import { useAutoBank } from "@/lib/use-auto-bank";
+import { forwardKeys } from "@/lib/use-keyboard";
+import { cueState, mapState, measureState, outputInfo, showState } from "@/lib/shared-state";
 import { MeasureGrid } from "./measure-grid";
 import { Stage } from "./stage";
 
-const isPreview = () => new URLSearchParams(location.search).get("fit") === "1";
+const param = (name: string) => new URLSearchParams(location.search).get(name) === "1";
+/** Anteprime nel pannello: `fit=1` ciò che è in onda, con `cue=1` la prova. */
+const isPreview = () => param("fit");
 
 export function OutputView() {
   const host = useRef<HTMLDivElement>(null);
@@ -15,13 +19,17 @@ export function OutputView() {
   const [preview, setPreview] = useState(true);
   const [hint, setHint] = useState(false);
 
+  useAutoBank(!preview);
+
   useEffect(() => {
     const stage = new Stage(host.current!, map, isPreview());
-    const apply = () => stage.apply(showState.get());
+    const cue = param("cue");
+    const apply = () =>
+      stage.apply(cue ? { ...(cueState.get().show ?? showState.get()), dimmer: 1, blackout: false } : showState.get());
     apply();
-    const unsubscribe = showState.subscribe(apply);
+    const unsubscribe = [showState.subscribe(apply), cue ? cueState.subscribe(apply) : () => {}];
     return () => {
-      unsubscribe();
+      unsubscribe.forEach((stop) => stop());
       stage.destroy();
     };
   }, [map]);
@@ -31,6 +39,7 @@ export function OutputView() {
     setPreview(false);
     const abort = new AbortController();
     const { signal } = abort;
+    forwardKeys(signal);
 
     navigator.locks
       ?.request(OUTPUT_LOCK, { signal }, () => new Promise<void>((r) => signal.addEventListener("abort", () => r())))

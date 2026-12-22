@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { estimateTempo, onsets } from "../src/core/beat-detector.ts";
-import { DEFAULT_TEMPO, addTap, beatPhase, bpmFromTaps, loopRate, parseTempo } from "../src/core/tempo.ts";
+import { DEFAULT_TEMPO, addTap, beatPhase, bpmFromTaps, keepBar, loopRate, nextBeat, tempoFromTaps, parseTempo } from "../src/core/tempo.ts";
 
 test("il tap calcola i BPM dal terzo tocco", () => {
   let taps: number[] = [];
@@ -76,4 +76,30 @@ test("silenzio e rumore non danno un tempo affidabile", () => {
     const energy = Array.from({ length: 750 }, randomFrom(seed));
     assert.ok((estimateTempo(onsets(energy), HOP)?.confidence ?? 0) < 0.25);
   }
+});
+
+test("il prossimo battito e la prossima battuta", () => {
+  const tempo = { bpm: 120, beatAt: 1000 };
+  assert.equal(nextBeat(tempo, 1, 1200), 1500);
+  assert.equal(nextBeat(tempo, 1, 1500), 2000); // esattamente sul battito: il successivo
+  assert.equal(nextBeat(tempo, 4, 1200), 3000);
+});
+
+test("la correzione dall'ascolto non sposta l'uno", () => {
+  const old = { bpm: 120, beatAt: 0 };
+  // Stesso ritmo, ma riferito a un battito qualsiasi e con 20 ms di differenza.
+  const fixed = keepBar(old, { bpm: 120, beatAt: 9 * 500 + 20 }, 10_000);
+  assert.equal(nextBeat(fixed, 4, 10_100), 12_020);
+});
+
+test("dopo molti tocchi il primo rimasto è ancora l'uno", () => {
+  let taps: number[] = [];
+  for (let i = 0; i < 30; i++) taps = addTap(taps, i * 500);
+  assert.equal(taps[0] % 2000, 0);
+  assert.equal(bpmFromTaps(taps), 120);
+});
+
+test("la battuta parte dal primo tocco", () => {
+  const taps = [0, 500, 1000, 1500, 2000, 2500]; // l'ultimo è il secondo battito della seconda battuta
+  assert.deepEqual(tempoFromTaps(taps, { bpm: 90, beatAt: 0 }, 10_000), { bpm: 120, beatAt: 9500 });
 });
