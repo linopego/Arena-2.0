@@ -77,6 +77,11 @@ export const cueState = sharedState<Cue>("regia.cue", { on: false, show: null },
 });
 
 export const autoState = sharedState("regia.auto", DEFAULT_AUTO, parseAuto);
+/** Uscita audio scelta; id vuoto = quella predefinita di Windows. */
+export const sinkState = sharedState("regia.sink", { id: "", label: "" }, (raw) => {
+  const { id, label } = (raw ?? {}) as Record<string, unknown>;
+  return { id: typeof id === "string" ? id : "", label: typeof label === "string" ? label : "" };
+});
 /** Quando è stata fatta l'ultima copia di sicurezza; 0 = mai. */
 export const backupState = sharedState("regia.backup", 0, (raw) => (Number.isFinite(raw) ? (raw as number) : 0));
 export const tempoState = sharedState("regia.tempo", DEFAULT_TEMPO, parseTempo);
@@ -93,8 +98,8 @@ export const mapState = sharedState<ScreenMap>("regia.map-led", defaultMap, (raw
 });
 
 /** Dimensioni vere della finestra di uscita, scritte dall'uscita stessa. */
-export type OutputInfo = { width: number; height: number; full: boolean; soundBlocked: boolean };
-const NO_OUTPUT: OutputInfo = { width: 0, height: 0, full: false, soundBlocked: false };
+export type OutputInfo = { width: number; height: number; full: boolean; soundBlocked: boolean; sinkFailed: boolean };
+const NO_OUTPUT: OutputInfo = { width: 0, height: 0, full: false, soundBlocked: false, sinkFailed: false };
 export const outputInfo = sharedState<OutputInfo>("regia.output", NO_OUTPUT, (raw) => ({ ...NO_OUTPUT, ...(raw as object) }));
 
 /** Mostra sull'uscita la griglia di misura al posto dello show. */

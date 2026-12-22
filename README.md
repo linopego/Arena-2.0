@@ -25,7 +25,7 @@ Al caricamento l'app propone la destinazione da proporzioni e nome del file (`na
 
 ## Audio
 
-I video suonano dall'uscita audio del PC scelta in Windows. **Volume** regola tutto; per zittire un solo file: matita, **Audio: Muto**. Una grafica ripetuta sui tre ledwall suona una volta sola. Le anteprime sono mute. **Blackout** spegne le immagini, non il suono. Il volume non agisce sulle pagine HTML.
+In **Audio** scegli l'uscita del PC da cui suonano i video, di solito la stessa delle preferenze di GrandVJ, e la controlli con **Suono di prova**. Le pagine HTML suonano sempre sull'uscita predefinita di Windows. **Volume** regola tutto; per zittire un solo file: matita, **Audio: Muto**. Una grafica ripetuta sui tre ledwall suona una volta sola. Le anteprime sono mute. **Blackout** spegne le immagini, non il suono. Il volume non agisce sulle pagine HTML.
 
 Se Chrome blocca il suono, il pannello lo dice: basta un clic sulla finestra dei ledwall.
 

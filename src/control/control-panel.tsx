@@ -13,6 +13,7 @@ import { useAutoBank } from "@/lib/use-auto-bank";
 import { useKeyboard } from "@/lib/use-keyboard";
 import { isSlider, useMidi } from "@/lib/use-midi";
 import { usePhoneLink, type PhoneCommand } from "@/lib/use-phone-link";
+import { AudioDialog } from "./audio-dialog";
 import { BackupDialog } from "./backup-dialog";
 import { ClipGrid } from "./clip-grid";
 import { Inspector } from "./inspector";
@@ -48,7 +49,7 @@ export function ControlPanel() {
   const [clips, setClips] = useState<Clip[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [learning, setLearning] = useState<Learning>(null);
-  const [dialog, setDialog] = useState<"map" | "pads" | "phone" | "backup" | null>(null);
+  const [dialog, setDialog] = useState<"map" | "pads" | "phone" | "backup" | "audio" | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [importing, setImporting] = useState(0);
   const [wrongHost, setWrongHost] = useState(false);
@@ -211,6 +212,7 @@ export function ControlPanel() {
         <h1 className="mr-auto text-xl font-semibold">Regia Gelsi</h1>
         {importing > 0 && <span role="status" className="mr-2 text-sm text-neutral-400">Caricamento, ne mancano {importing}</span>}
         <button className="btn py-2 text-sm" onClick={() => setDialog("map")}>Mappa schermi</button>
+        <button className="btn py-2 text-sm" onClick={() => setDialog("audio")}>Audio</button>
         <button className="btn py-2 text-sm" onClick={() => setDialog("pads")}>
           {midi.status === "on" && midi.devices.length ? `Pad: ${midi.devices[0]}` : "Pad e tasti"}
         </button>
@@ -320,6 +322,9 @@ export function ControlPanel() {
             setLearning(null);
           }}
         />
+      )}
+      {dialog === "audio" && (
+        <AudioDialog onAir={clips.filter((c) => isOnAir(show, c.id))} outputOpen={outputOpen} onClose={() => setDialog(null)} />
       )}
       {dialog === "backup" && <BackupDialog count={clips.length} onRestored={refresh} onClose={() => setDialog(null)} />}
       {dialog === "phone" && (

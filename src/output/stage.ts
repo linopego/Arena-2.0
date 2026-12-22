@@ -1,8 +1,9 @@
 import { usedArea, type Area, type ScreenMap } from "@/core/map";
 import { TEST_PATTERN, type Deck, type Play, type Show } from "@/core/show";
 import { loopRate } from "@/core/tempo";
+import { applyAudioOutput } from "@/lib/audio-output";
 import { getClip, type Clip } from "@/lib/clips";
-import { showState, tempoState } from "@/lib/shared-state";
+import { showState, sinkState, tempoState } from "@/lib/shared-state";
 
 const COLORS = ["#ff4d4d", "#3ddc84", "#4da3ff", "#ffc24d", "#c77dff", "#4de1e1"];
 
@@ -44,8 +45,8 @@ type Media = {
   release: () => void;
 };
 
-/** Volume generale e, se Chrome lo blocca finché non si clicca sulla finestra, stato del blocco. */
-export type Sound = { volume: () => number; blocked: (value: boolean) => void };
+/** Volume generale e problemi da segnalare: Chrome che aspetta un clic, uscita audio che non risponde. */
+export type Sound = { volume: () => number; blocked: (value: boolean) => void; sinkFailed: (value: boolean) => void };
 
 const FADE_STEP = 40; // ms
 
@@ -104,7 +105,15 @@ function createMedia(clip: Clip, play: Play, sound?: Sound): Media {
   const setVolume = () => {
     if (audible) el.volume = level * sound.volume();
   };
-  const unsubscribe = audible ? showState.subscribe(setVolume) : () => {};
+  const setSink = () =>
+    applyAudioOutput(el).then(
+      () => sound?.sinkFailed(false),
+      (error) => {
+        // Resta sull'uscita di prima: il video va avanti comunque.
+        if ((error as Error).name !== "AbortError") sound?.sinkFailed(true);
+      },
+    );
+  const subscriptions = audible ? [showState.subscribe(setVolume), sinkState.subscribe(setSink)] : [];
   /** Dopo il primo clic sulla finestra Chrome lascia suonare tutto. */
   const unlock = () => {
     el.muted = false;
@@ -135,7 +144,7 @@ function createMedia(clip: Clip, play: Play, sound?: Sound): Media {
     playSound().catch((error) => console.error("Video fermo", error));
   };
   if (audible) el.addEventListener("pause", keepPlaying);
-  const ready = loaded(el, "loadeddata");
+  const ready = loaded(el, "loadeddata").then(() => (audible ? setSink() : undefined));
   const start = async () => {
     // Dopo una ricarica il loop riprende dal punto in cui sarebbe arrivato.
     const elapsed = (Date.now() - play.startedAt) / 1000;
@@ -168,7 +177,7 @@ function createMedia(clip: Clip, play: Play, sound?: Sound): Media {
     release() {
       clearInterval(timer);
       clearInterval(fading);
-      unsubscribe();
+      subscriptions.forEach((stop) => stop());
       stopWaiting();
       el.removeEventListener("pause", keepPlaying);
       el.pause();

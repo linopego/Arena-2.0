@@ -25,6 +25,7 @@ export function OutputView() {
     const stage = new Stage(host.current!, map, isPreview(), isPreview() ? undefined : {
       volume: () => showState.get().volume,
       blocked: (soundBlocked) => outputInfo.set({ ...outputInfo.get(), soundBlocked }),
+      sinkFailed: (sinkFailed) => outputInfo.set({ ...outputInfo.get(), sinkFailed }),
     });
     const cue = param("cue");
     const apply = () =>
@@ -65,7 +66,7 @@ export function OutputView() {
         height: Math.round(window.innerHeight * window.devicePixelRatio),
         full: isFull(),
       });
-    outputInfo.set({ ...outputInfo.get(), soundBlocked: false });
+    outputInfo.set({ ...outputInfo.get(), soundBlocked: false, sinkFailed: false });
     report();
     window.addEventListener("resize", report, { signal });
     document.addEventListener("fullscreenchange", report, { signal });
