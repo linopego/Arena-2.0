@@ -4,6 +4,7 @@ import { parseMap, type ScreenMap } from "@/core/map";
 import { parseAdjusts, type Adjusts } from "@/core/adjust";
 import { DEFAULT_AUTO, parseAuto } from "@/core/auto";
 import { DEFAULT_BANKS, parseBanks } from "@/core/banks";
+import { DEFAULT_MUSIC, parseMusic } from "@/core/music";
 import { DEFAULT_PLACEMENT, EMPTY_SHOW, parseShow, type Placement, type Show } from "@/core/show";
 import { DEFAULT_TEMPO, parseTempo } from "@/core/tempo";
 
@@ -94,6 +95,8 @@ export const sinkState = sharedState("regia.sink", { id: "", label: "" }, (raw) 
 });
 /** Quando è stata fatta l'ultima copia di sicurezza; 0 = mai. */
 export const backupState = sharedState("regia.backup", 0, (raw) => (Number.isFinite(raw) ? (raw as number) : 0));
+/** I loop che seguono la musica, e quanto. */
+export const musicState = sharedState("regia.music", DEFAULT_MUSIC, parseMusic);
 export const tempoState = sharedState("regia.tempo", DEFAULT_TEMPO, parseTempo);
 export const banksState = sharedState("regia.banks", DEFAULT_BANKS, parseBanks);
 export const controlPads = sharedState<ControlPads>("regia.pads", {}, (raw) => {

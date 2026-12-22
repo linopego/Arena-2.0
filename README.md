@@ -61,12 +61,18 @@ I BPM si impostano a mano, con **Tap** o con **Ascolta la musica**, che li ricav
 
 **Lancio** decide quando parte una grafica: subito, sul prossimo battito o sulla prossima battuta. Finché aspetta si legge "In attesa", e premendola di nuovo si annulla. Per far cadere bene la battuta, inizia a premere **Tap** sull'uno.
 
-Un video segue il tempo se in **Velocità** scegli quanti battiti deve durare il loop. Le animazioni HTML possono seguirlo ascoltando questo messaggio:
+**Loop a ritmo** fa seguire la musica ai loop: la velocità si adatta ai BPM e l'immagine pulsa sui bassi. Il cursore accanto decide quanto. Vale per i video fino a 30 secondi senza audio; dalla matita, **Con la musica** lo impone o lo toglie a ogni grafica. In alternativa **Velocità** fissa quanti battiti dura un loop. **Tap** corregge i BPM a mano senza spegnere l'ascolto.
+
+**Visual** contiene animazioni pronte che si muovono con bassi, voci e acuti. I colori si scelgono dalla matita.
+
+Le pagine HTML possono seguire tempo e musica ascoltando questi messaggi:
 
 ```js
 addEventListener("message", ({ data }) => {
-  if (data.type !== "regia:tempo") return;
   // data.bpm: battiti al minuto. data.beatAt: istante (Date.now) di un battito.
+  if (data.type === "regia:tempo") { /* ... */ }
+  // data.bass, data.mid, data.high, data.energy: da 0 a 1, a ogni fotogramma.
+  if (data.type === "regia:music") { /* ... */ }
 });
 ```
 

@@ -1,9 +1,10 @@
 import type { Play } from "@/core/show";
+import { autoBeats, followsMusic } from "@/core/music";
 import { loopRate } from "@/core/tempo";
 import { applyAudioOutput } from "@/lib/audio-output";
 import type { Clip } from "@/lib/clips";
 import type { Position } from "@/lib/positions";
-import { showState, sinkState, tempoState } from "@/lib/shared-state";
+import { musicState, showState, sinkState, tempoState } from "@/lib/shared-state";
 
 /** Volume generale e problemi da segnalare: Chrome che aspetta un clic, uscita audio che non risponde. */
 export type Sound = { volume: () => number; blocked: (value: boolean) => void; sinkFailed: (value: boolean) => void };
@@ -16,6 +17,7 @@ export type Player = {
   /** Porta l'audio del file a questo livello (0-1) nel tempo della dissolvenza. */
   level: (value: number, ms: number) => void;
   position: () => Position;
+  follows: () => boolean;
   release: () => void;
 };
 
@@ -58,9 +60,18 @@ export function createPlayer(clip: Clip, play: Play, sound?: Sound): Player {
   const url = URL.createObjectURL(clip.blob);
   const el = document.createElement("video");
   el.muted = el.loop = el.playsInline = true;
-  const synced = () => clip.beats > 0 && Number.isFinite(el.duration);
+  /** Un file con il suo audio, spot o parlato, non va né accelerato né fatto pulsare senza che lo si chieda. */
+  const follows = () => {
+    const decoded = (el as { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount ?? 1;
+    return followsMusic(clip, clip.sound && decoded > 0);
+  };
+  let beats = 0;
   const followTempo = () => {
-    el.playbackRate = loopRate(tempoState.get(), clip.beats, el.duration, el.currentTime, Date.now());
+    if (!Number.isFinite(el.duration)) return;
+    const tempo = tempoState.get();
+    beats = clip.beats || (musicState.get().on && follows() ? autoBeats(el.duration, tempo.bpm, beats) : 0);
+    const rate = beats ? loopRate(tempo, beats, el.duration, el.currentTime, Date.now()) : 1;
+    if (rate !== el.playbackRate) el.playbackRate = rate;
   };
   const measure = frameMeter(el);
   let timer = 0;
@@ -114,10 +125,8 @@ export function createPlayer(clip: Clip, play: Play, sound?: Sound): Player {
     // Dopo una ricarica il loop riprende dal punto in cui sarebbe arrivato.
     const elapsed = (Date.now() - play.startedAt) / 1000;
     if (elapsed > 3 && Number.isFinite(el.duration)) el.currentTime = elapsed % el.duration;
-    if (synced()) {
-      followTempo();
-      timer = window.setInterval(followTempo, SYNC_EVERY);
-    }
+    followTempo();
+    timer = window.setInterval(followTempo, SYNC_EVERY);
     setVolume();
     return audible ? playSound() : el.play();
   };
@@ -127,6 +136,7 @@ export function createPlayer(clip: Clip, play: Play, sound?: Sound): Player {
     ready,
     start,
     position: () => ({ id: clip.id, time: el.currentTime, duration: el.duration, ...measure() }),
+    follows,
     level(value, ms) {
       clearInterval(fading);
       const from = level;

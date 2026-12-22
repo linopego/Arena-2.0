@@ -5,7 +5,8 @@ import type { ScreenMap } from "@/core/map";
 import { CANVAS, targetScreens } from "@/core/show";
 import type { Clip } from "@/lib/clips";
 import { useSoundCheck } from "@/lib/audio-output";
-import { adjustState } from "@/lib/shared-state";
+import { COLORS, DEFAULT_COLORS } from "@/core/visuals";
+import { adjustState, musicState } from "@/lib/shared-state";
 import { padLabel } from "@/lib/use-midi";
 import { AdjustPanel } from "./adjust-panel";
 import { Lighten } from "./lighten";
@@ -28,6 +29,7 @@ export function Inspector(props: {
   const { clip, target, map, learning, onLearn, onChange, onDelete, onLightened } = props;
   const soundCheck = useSoundCheck(clip);
   const adjusts = adjustState.use();
+  const music = musicState.use();
   const [adjusting, setAdjusting] = useState(false);
   if (!clip) {
     return (
@@ -92,7 +94,31 @@ export function Inspector(props: {
           </select>
         </label>
       )}
-      {clip.kind !== "image" && (
+      {clip.visual && (
+        <label className={label}>
+          Colori
+          <select className="field" value={clip.colors ?? DEFAULT_COLORS} onChange={(e) => onChange({ colors: e.target.value })}>
+            {Object.entries(COLORS).map(([id, { name }]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {music.on && !clip.visual && (
+        <label className={label}>
+          Con la musica
+          <select
+            className="field"
+            value={clip.follow === undefined ? "auto" : clip.follow ? "yes" : "no"}
+            onChange={(e) => onChange({ follow: { yes: true, no: false }[e.target.value] })}
+          >
+            <option value="auto">Automatico</option>
+            <option value="yes">Segue il ritmo</option>
+            <option value="no">Resta com&apos;è</option>
+          </select>
+        </label>
+      )}
+      {clip.kind !== "image" && !clip.visual && (
         <label className={label}>
           Audio
           <select className="field" value={clip.sound === false ? "off" : "on"} onChange={(e) => onChange({ sound: e.target.value === "on" })}>

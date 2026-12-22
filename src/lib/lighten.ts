@@ -3,7 +3,7 @@ import { readMovie, writeMovie, type Encoded, type Read } from "@/core/mp4";
 import { getClip, preview, saveClip, type Clip } from "./clips";
 
 /** Lato lungo e lato corto massimi: più di così i ledwall non lo mostrano. */
-const LONG = 1920;
+const LONG = 2048;
 const SHORT = 1080;
 const BITRATE = 12_000_000;
 const QUEUE = 6;
@@ -44,7 +44,7 @@ function reader(blob: Blob): Read {
 
 async function encoderConfig(width: number, height: number, framerate: number): Promise<VideoEncoderConfig> {
   for (const hardwareAcceleration of ["prefer-hardware", "no-preference"] as const) {
-    const config: VideoEncoderConfig = { codec: "avc1.640028", width, height, framerate, bitrate: BITRATE, hardwareAcceleration, avc: { format: "avc" } };
+    const config: VideoEncoderConfig = { codec: "avc1.64002a", width, height, framerate, bitrate: BITRATE, hardwareAcceleration, avc: { format: "avc" } };
     if ((await VideoEncoder.isConfigSupported(config).catch(() => null))?.supported) return config;
   }
   throw new Error("Chrome non sa creare H.264 su questo PC");

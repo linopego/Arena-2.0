@@ -59,9 +59,12 @@ export function estimateTempo(rawPeaks: Float32Array, hop: number): Estimate | n
       raw += sample(similarity, k * period) / BEATS;
       between += sample(similarity, (k - 0.5) * period) / BEATS;
     }
-    // Se i colpi cadono uguali anche a metà battito, il tempo vero è il doppio.
+    // Se i colpi cadono uguali anche a metà battito, il tempo vero è il doppio. Un basso in
+    // levare però ne lascia sempre un po': conta solo quanto passa l'80% dei colpi sul battito.
     // A parità di tutto preferisce i tempi vicini a 120.
-    const score = (raw - 0.7 * Math.max(0, between)) * Math.exp(-0.25 * Math.log2(bpm / 120) ** 2);
+    // Se il doppio sarebbe fuori scala, i colpi a metà sono di sicuro un levare.
+    const doubled = bpm * 2 <= HIGH ? Math.max(0, between - 0.8 * raw) : 0;
+    const score = (raw - 0.7 * doubled) * Math.exp(-0.25 * Math.log2(bpm / 120) ** 2);
     if (score > best.score) best = { bpm, score, raw };
   }
   if (best.raw <= 0) return null;

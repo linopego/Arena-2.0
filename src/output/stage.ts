@@ -1,10 +1,13 @@
+import { followsMusic, pulse } from "@/core/music";
+import { visualPage } from "@/core/visuals";
 import { COMMON, adjustFor, mediaRect } from "@/core/adjust";
 import { usedArea, type Area, type ScreenMap } from "@/core/map";
 import { TEST_PATTERN, targetScreens, type Deck, type Play, type Show } from "@/core/show";
 import type { Position } from "@/lib/positions";
 import { getClip, type Clip } from "@/lib/clips";
 import { withoutGpu } from "@/lib/gpu";
-import { adjustState, tempoState } from "@/lib/shared-state";
+import { connectPage, onLevels } from "@/lib/music";
+import { adjustState, musicState } from "@/lib/shared-state";
 import { createPlayer, loaded, mirror, sharePlayer, type Sound } from "./video";
 
 const COLORS = ["#ff4d4d", "#3ddc84", "#4da3ff", "#ffc24d", "#c77dff", "#4de1e1"];
@@ -46,6 +49,8 @@ type Media = {
   level?: (value: number, ms: number) => void;
   /** Solo per i video. */
   position?: () => Position;
+  /** Se segue la musica: per un video dipende anche dal suo audio. */
+  follows?: () => boolean;
   release: () => void;
 };
 
@@ -84,15 +89,12 @@ function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: S
     el.style.cssText = style;
     // Senza questo il browser mette un fondo bianco dietro la pagina e copre il loop sotto.
     if (clip.over) el.style.colorScheme = "normal";
-    const ready = clip.blob.text().then((html) => {
+    const ready = Promise.resolve(visualPage(clip.visual ?? "") ?? clip.blob.text()).then((html) => {
       const done = loaded(el, "load");
       el.srcdoc = html;
       return done;
     });
-    // Le animazioni possono seguire il tempo ascoltando questo messaggio.
-    const sendTempo = () => el.contentWindow?.postMessage({ type: "regia:tempo", ...tempoState.get() }, "*");
-    el.addEventListener("load", sendTempo);
-    const subscriptions = [tempoState.subscribe(sendTempo), follow(el)];
+    const subscriptions = [connectPage(el, { colors: clip.colors, preview: !sound }), follow(el)];
     return { el, ready, release: () => subscriptions.forEach((stop) => stop()) };
   }
 
@@ -143,6 +145,20 @@ function createMedia(clip: Clip, play: Play, size: Size, screen: string, page: S
   };
 }
 
+/** Fa crescere e accendere una grafica sui bassi, finché "Loop a ritmo" è acceso. */
+function pulsing(el: HTMLElement, follows: () => boolean): () => void {
+  let moved = false;
+  return onLevels((levels) => {
+    const { on, amount } = musicState.get();
+    const active = on && follows();
+    if (!active && !moved) return;
+    const { scale, opacity } = active ? pulse(levels, amount) : { scale: 1, opacity: 1 };
+    el.style.transform = active ? `scale(${scale})` : "";
+    el.style.opacity = active ? String(opacity) : "";
+    moved = active;
+  });
+}
+
 /** Una zona dell'uscita: tiene il contenuto in onda e dissolve verso il successivo. */
 class Region {
   readonly el: HTMLDivElement;
@@ -160,6 +176,7 @@ class Region {
   private playing: Media | null = null;
   private leaving = 0;
   private media = new Map<Element, Media>();
+  private pulses = new Map<Element, () => void>();
   private sound?: Sound;
   /** Falso se la stessa grafica suona già in un'altra zona: si sentirebbe l'eco. */
   private loud = true;
@@ -227,6 +244,7 @@ class Region {
         const holder = box(x, y, width, height);
         holder.append(media.el);
         layer.append(holder);
+        this.pulses.set(layer, pulsing(holder, () => media?.follows?.() ?? followsMusic(clip, false)));
         await media.ready;
       }
     } catch (error) {
@@ -277,6 +295,8 @@ class Region {
   }
 
   private remove(layer: Element) {
+    this.pulses.get(layer)?.();
+    this.pulses.delete(layer);
     this.media.get(layer)?.release();
     this.media.delete(layer);
     layer.remove();

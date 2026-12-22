@@ -5,7 +5,7 @@ import { freeSlot, move, type Place } from "@/core/banks";
 import { isOnAir, placed, plays } from "@/core/show";
 import { addTap, tempoFromTaps } from "@/core/tempo";
 import { clearAll, dropClips, refreshClip, sendCue, toggleCue, toggleLive, toggleTest } from "@/lib/actions";
-import { deleteClip, fillDurations, importFile, listClips, saveClip, type Clip } from "@/lib/clips";
+import { deleteClip, fillDurations, importFile, listClips, saveClip, visualClip, type Clip } from "@/lib/clips";
 import { withoutGpu } from "@/lib/gpu";
 import { goFullscreen, openOutput, useOutputOpen } from "@/lib/output-window";
 import { adjustState, banksState, controlPads, cueState, mapState, outputInfo, pinState, placementState, showState, tempoState, type ControlName } from "@/lib/shared-state";
@@ -23,6 +23,7 @@ import { Master } from "./master";
 import { PadsDialog } from "./pads-dialog";
 import { PhoneDialog } from "./phone-dialog";
 import { Previews } from "./previews";
+import { VisualsDialog, type NewVisual } from "./visuals-dialog";
 
 type Learning = { clipId: string } | { control: ControlName } | null;
 
@@ -51,7 +52,7 @@ export function ControlPanel() {
   const [clips, setClips] = useState<Clip[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [learning, setLearning] = useState<Learning>(null);
-  const [dialog, setDialog] = useState<"map" | "pads" | "phone" | "backup" | "audio" | null>(null);
+  const [dialog, setDialog] = useState<"map" | "pads" | "phone" | "backup" | "visuals" | "audio" | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [importing, setImporting] = useState(0);
   const [wrongHost, setWrongHost] = useState(false);
@@ -105,6 +106,17 @@ export function ControlPanel() {
     if (added) setSelectedId(added);
   };
 
+  const addVisuals = async (visuals: NewVisual[], newBank: boolean) => {
+    const banks = banksState.get();
+    const bank = newBank ? banks.names.length : banks.current;
+    for (const visual of visuals) {
+      const slot = freeSlot(await listClips(), bank);
+      await saveClip(visualClip(visual, { bank, slot }));
+    }
+    if (newBank) banksState.set({ names: [...banks.names, "Visual"], current: bank });
+    await refresh();
+  };
+
   useEffect(() => {
     // Un file lasciato fuori dalla griglia non deve sostituire la pagina.
     const ignore = (e: DragEvent) => e.preventDefault();
@@ -118,7 +130,7 @@ export function ControlPanel() {
 
   /** `at` viene dall'orologio di chi batte; il battito parte da quando arriva qui. */
   const tap = (source: "panel" | "phone", at: number) => {
-    audio.stop(); // chi batte a mano ha la precedenza sull'ascolto
+    audio.setManual(true); // chi batte a mano ha la precedenza sull'ascolto
     taps.current[source] = addTap(taps.current[source], at);
     tempoState.set(tempoFromTaps(taps.current[source], tempoState.get(), Date.now()));
   };
@@ -128,7 +140,7 @@ export function ControlPanel() {
     await save(updated);
     // La posizione scelta per un loop resta anche per i successivi.
     if (patch.target && !clip.over && !placement.own) placementState.set({ target: patch.target, own: false });
-    if (["target", "over", "spread", "sound", "fit", "beats"].some((name) => name in patch)) {
+    if (["target", "over", "spread", "sound", "fit", "beats", "follow", "colors"].some((name) => name in patch)) {
       refreshClip(updated, "target" in patch || "over" in patch);
     }
   };
@@ -230,6 +242,7 @@ export function ControlPanel() {
         <button className="btn py-2 text-sm" onClick={() => setDialog("pads")}>
           {midi.status === "on" && midi.devices.length ? `Pad: ${midi.devices[0]}` : "Pad e tasti"}
         </button>
+        <button className="btn py-2 text-sm" onClick={() => setDialog("visuals")}>Visual</button>
         <button className="btn py-2 text-sm" onClick={() => setDialog("phone")}>
           {phone.status === "on" ? `Telefono: ${phone.phones ? "collegato" : "pronto"}` : "Telefono"}
         </button>
@@ -351,6 +364,7 @@ export function ControlPanel() {
       {dialog === "audio" && (
         <AudioDialog onAir={clips.filter((c) => isOnAir(show, c.id))} outputOpen={outputOpen} onClose={() => setDialog(null)} />
       )}
+      {dialog === "visuals" && <VisualsDialog onAdd={addVisuals} onClose={() => setDialog(null)} />}
       {dialog === "backup" && <BackupDialog count={clips.length} onRestored={refresh} onClose={() => setDialog(null)} />}
       {dialog === "phone" && (
         <PhoneDialog status={phone.status} phones={phone.phones} addresses={phone.addresses} onClose={() => setDialog(null)} />

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { estimateTempo, onsets } from "@/core/beat-detector";
+import { createFollower } from "@/core/music";
 import { clampBpm, keepBar } from "@/core/tempo";
+import { sendLevels } from "./music";
 import { tempoState } from "./shared-state";
 
 const HOP = 512;
 const SECONDS = 8;
 const MIN_CONFIDENCE = 0.2;
+const QUIET = 0.0005; // volume sotto cui l'ingresso è di fatto muto
 
 // Misura l'energia ogni 512 campioni, fuori dal thread della pagina.
 const WORKLET = `registerProcessor("energy", class extends AudioWorkletProcessor {
@@ -23,6 +26,10 @@ const WORKLET = `registerProcessor("energy", class extends AudioWorkletProcessor
 export function useAudioTempo() {
   const [listening, setListening] = useState(false);
   const [hearing, setHearing] = useState(false);
+  const [silent, setSilent] = useState(false);
+  /** BPM battuti a mano: l'ascolto continua a muovere i visual ma non li tocca. */
+  const [manual, setManual] = useState(false);
+  const manualRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [inputId, setInputId] = useState("");
@@ -33,6 +40,12 @@ export function useAudioTempo() {
     stopRef.current = () => {};
     setListening(false);
     setHearing(false);
+    setSilent(false);
+  }, []);
+
+  const setManualBpm = useCallback((value: boolean) => {
+    manualRef.current = value;
+    setManual(value);
   }, []);
 
   const start = useCallback(
@@ -55,9 +68,19 @@ export function useAudioTempo() {
         URL.revokeObjectURL(url);
         await context.resume();
 
-        const lowpass = new BiquadFilterNode(context, { type: "lowpass", frequency: 150 });
-        const meter = new AudioWorkletNode(context, "energy", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
-        context.createMediaStreamSource(stream).connect(lowpass).connect(meter);
+        const source = context.createMediaStreamSource(stream);
+        const listen = (type: BiquadFilterType, frequency: number, Q?: number) => {
+          const meter = new AudioWorkletNode(context, "energy", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
+          source.connect(new BiquadFilterNode(context, { type, frequency, ...(Q && { Q }) })).connect(meter);
+          return meter;
+        };
+        const meter = listen("lowpass", 150);
+        const volumes = { bass: 0, mid: 0, high: 0 };
+        listen("bandpass", 900, 0.6).port.onmessage = ({ data }) => (volumes.mid = Math.sqrt(data[0]));
+        listen("highpass", 4000).port.onmessage = ({ data }) => (volumes.high = Math.sqrt(data[0]));
+        const levels = createFollower();
+        let loudest = 0;
+        let odd = false;
 
         const hop = HOP / context.sampleRate;
         const energy: number[] = [];
@@ -67,13 +90,19 @@ export function useAudioTempo() {
           energy.push(data[0]);
           endTime = data[1];
           if (energy.length > SECONDS / hop) energy.shift();
+          volumes.bass = Math.sqrt(data[0]);
+          loudest = Math.max(loudest * 0.997, volumes.bass, volumes.mid, volumes.high);
+          const now = levels(volumes, hop);
+          // Una misura ogni due: ai visual bastano una cinquantina di aggiornamenti al secondo.
+          if ((odd = !odd)) sendLevels(now);
         };
 
         const timer = setInterval(() => {
+          setSilent(energy.length > 2 / hop && loudest < QUIET);
           const found = estimateTempo(onsets(energy), hop);
           const sure = !!found && found.confidence >= MIN_CONFIDENCE;
           setHearing(sure);
-          if (!sure) return;
+          if (!sure || manualRef.current) return;
           // Aggiorna solo quando due misure di fila concordano.
           const agrees = Math.abs(found.bpm - previous) / found.bpm < 0.02;
           previous = found.bpm;
@@ -110,5 +139,5 @@ export function useAudioTempo() {
   );
 
   useEffect(() => stop, [stop]);
-  return { listening, hearing, error, inputs, inputId, start, stop };
+  return { listening, hearing, silent, manual, setManual: setManualBpm, error, inputs, inputId, start, stop };
 }

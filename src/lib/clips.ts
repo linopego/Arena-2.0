@@ -1,7 +1,8 @@
 import { freeSlot, type Place } from "@/core/banks";
 import type { ScreenMap } from "@/core/map";
 import type { Entry } from "@/core/backup";
-import { EACH, suggestTarget } from "@/core/show";
+import { EACH, WHOLE, suggestTarget } from "@/core/show";
+import { visualPage } from "@/core/visuals";
 
 export type ClipKind = "video" | "image" | "html";
 
@@ -25,6 +26,11 @@ export type Clip = {
   sound: boolean;
   /** Secondi; 0 = non si sa. Manca nei video caricati prima che venisse letta. */
   duration?: number;
+  /** Segue la musica quando "Loop a ritmo" è acceso; se manca decide il sito. */
+  follow?: boolean;
+  /** Animazione pronta del sito, e i suoi colori. */
+  visual?: string;
+  colors?: string;
   /** Battiti che il loop deve durare; 0 = velocità originale. */
   beats: number;
   /** Pad MIDI o tasto che lo lancia quando il suo bank è aperto. */
@@ -107,6 +113,9 @@ export function parseClip({ meta, blob }: Entry): Clip {
     spread: m.spread === true,
     ...(Number.isFinite(m.duration) && { duration: m.duration }),
     sound: m.sound !== false,
+    ...(typeof m.follow === "boolean" && { follow: m.follow }),
+    ...(typeof m.visual === "string" && { visual: m.visual }),
+    ...(typeof m.colors === "string" && { colors: m.colors }),
     beats: count(m.beats),
     pad: typeof m.pad === "string" ? m.pad : null,
     bank: count(m.bank),
@@ -245,4 +254,27 @@ export async function importFile(file: File, map: ScreenMap, place: Place): Prom
     throw new Error(`${file.name}: non salvato, probabilmente manca spazio sul disco.`);
   }
   return id;
+}
+
+/** Una delle animazioni pronte. La pagina si salva comunque, come ogni altro file. */
+export function visualClip({ id, name, thumb }: { id: string; name: string; thumb: string | null }, place: Place): Clip {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    kind: "html",
+    blob: new Blob([visualPage(id) ?? ""], { type: "text/html" }),
+    thumb,
+    width: 0,
+    height: 0,
+    target: WHOLE,
+    over: false,
+    fit: "cover",
+    spread: false,
+    sound: false,
+    visual: id,
+    beats: 0,
+    pad: null,
+    ...place,
+    addedAt: Date.now(),
+  };
 }

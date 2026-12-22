@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { TEST_PATTERN, isOnAir } from "@/core/show";
 import { clampBpm, type Tempo } from "@/core/tempo";
 import { clearAll } from "@/lib/actions";
-import { showState, tempoState } from "@/lib/shared-state";
+import { musicState, showState, tempoState } from "@/lib/shared-state";
 import type { useAudioTempo } from "@/lib/use-audio-tempo";
 
 /** Lampeggia sul battito, per controllare a occhio che il tempo sia giusto. */
@@ -26,6 +26,7 @@ export function Master({ audio, onTap, onTest }: {
 }) {
   const show = showState.use();
   const tempo = tempoState.use();
+  const music = musicState.use();
   const testing = isOnAir(show, TEST_PATTERN);
 
   return (
@@ -94,11 +95,14 @@ export function Master({ audio, onTap, onTest }: {
           {audio.listening ? "Smetti di ascoltare" : "Ascolta la musica"}
         </button>
         {audio.listening && (
-          <span role="status" className={audio.hearing ? "text-green-400" : "text-neutral-400"}>
-            {audio.hearing ? "Ritmo trovato" : "Cerco il ritmo"}
+          <span role="status" className={audio.silent ? "text-amber-200" : audio.hearing && !audio.manual ? "text-green-400" : "text-neutral-400"}>
+            {audio.silent ? "Non arriva audio" : audio.manual ? "BPM a mano" : audio.hearing ? "Ritmo trovato" : "Cerco il ritmo"}
           </span>
         )}
       </div>
+      {audio.listening && audio.manual && (
+        <button className="btn py-2 text-sm" onClick={() => audio.setManual(false)}>Torna ai BPM automatici</button>
+      )}
       {audio.listening && audio.inputs.length > 1 && (
         <select aria-label="Ingresso audio" className="field" value={audio.inputId} onChange={(e) => audio.start(e.target.value)}>
           {audio.inputs.map((d) => (
@@ -106,6 +110,29 @@ export function Master({ audio, onTap, onTest }: {
           ))}
         </select>
       )}
+      <div className="flex items-center gap-3 text-sm">
+        <button
+          className={`btn shrink-0 py-2 ${music.on ? "border-green-500 text-green-400" : ""}`}
+          aria-pressed={music.on}
+          title="I loop si adattano ai BPM e pulsano sui bassi"
+          onClick={() => {
+            musicState.set({ ...music, on: !music.on });
+            if (!music.on && !audio.listening) audio.start();
+          }}
+        >
+          {music.on ? "Loop a ritmo attivo" : "Loop a ritmo"}
+        </button>
+        <input
+          type="range"
+          aria-label="Quanto reagiscono alla musica"
+          title="Quanto reagiscono loop e visual"
+          min={0}
+          max={100}
+          value={Math.round(music.amount * 100)}
+          onChange={(e) => musicState.set({ ...music, amount: Number(e.target.value) / 100 })}
+          className="h-7 min-w-0 flex-1 accent-red-500"
+        />
+      </div>
       {audio.error && <p role="alert" className="text-sm text-red-300">{audio.error}</p>}
 
       <label className="flex items-center gap-3 text-sm">
